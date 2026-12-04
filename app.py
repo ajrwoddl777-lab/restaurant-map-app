@@ -15,12 +15,6 @@ st.markdown("""
     /* 전체 배경 */
     .stApp { background-color: #121212; color: #ffffff; }
     
-    /* [핵심 패치] 모바일/태블릿 가상 키보드 팝업 원천 차단 */
-    div[data-baseweb="select"] input {
-        pointer-events: none !important;
-        caret-color: transparent !important;
-    }
-    
     /* 스마트폰-태블릿-PC 자동 반응형 그리드 */
     .grid-container {
         display: grid;
@@ -44,18 +38,37 @@ st.markdown("""
     }
     .restaurant-card:hover { transform: translateY(-5px); border-color: #d32f2f; }
     
-    /* 카드 내 텍스트 스타일 */
     .card-title { font-size: 1.4rem; font-weight: 900; color: #ffca28; margin-bottom: 8px; line-height: 1.3; }
     .card-category { font-size: 0.85rem; font-weight: bold; color: #ffffff; background-color: #d32f2f; padding: 4px 10px; border-radius: 6px; display: inline-block; margin-bottom: 15px; }
     .card-text { font-size: 1rem; color: #e0e0e0; margin: 6px 0; line-height: 1.4; word-break: keep-all; }
     
-    /* 지도 링크 버튼 */
     .map-btn {
         display: block; text-align: center; background: #333333; color: white !important;
         text-decoration: none; padding: 12px; border-radius: 8px; font-weight: bold;
         font-size: 1.05rem; margin-top: 20px; transition: background 0.3s;
     }
     .map-btn:hover { background: #d32f2f; }
+    
+    /* [핵심 패치] 라디오 버튼을 세련된 토글/스크롤 박스로 개조 (가상 키보드 팝업 완전 차단) */
+    div[role="radiogroup"] {
+        display: flex;
+        flex-direction: column;
+        max-height: 250px;
+        overflow-y: auto;
+        background-color: #1e1e1e;
+        border-radius: 8px;
+        padding: 10px;
+        border: 1px solid #333;
+    }
+    div[role="radiogroup"] label {
+        padding: 8px 12px;
+        margin: 2px 0;
+        border-radius: 6px;
+        transition: background-color 0.2s;
+    }
+    div[role="radiogroup"] label:hover {
+        background-color: #2c2c2c;
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -75,7 +88,6 @@ except KeyError:
 def load_korea_districts():
     local_file = "korea_regions.json"
     
-    # 1단계: 완벽한 내장 데이터(로컬 파일) 우선 사용
     if os.path.exists(local_file):
         try:
             with open(local_file, "r", encoding="utf-8") as f:
@@ -83,7 +95,6 @@ def load_korea_districts():
         except:
             pass
 
-    # 2단계: 파일이 없을 경우(앱 최초 배포 시), 파이썬 라이브러리와 공공데이터를 결합해 내장 파일 자가 생성
     hierarchy = {}
     try:
         url = "https://grpc-proxy-server-mkvo6j4wsq-du.a.run.app/v1/regcodes?regcode_pattern=*&is_ignore_zero=true"
@@ -99,7 +110,6 @@ def load_korea_districts():
                 sido = parts[0]
                 sigungu, dong = None, None
                 
-                # 대도시 일반구 완벽 분리 파싱
                 if len(parts) == 2:
                     sigungu = parts[1]
                 elif len(parts) >= 3:
@@ -126,7 +136,6 @@ def load_korea_districts():
     except Exception:
         pass
         
-    # 3단계: 공공 API 에러 발생 시, PublicDataReader 로컬 데이터로 우회 시도
     try:
         df = pdr.code_bdong()
         active_df = df[df['말소일자'].isna() | (df['말소일자'] == '')]
@@ -152,34 +161,29 @@ def load_korea_districts():
     except Exception:
         pass
 
-    # 최후의 비상용 폴백 데이터 (절대 앱이 멈추지 않도록 보장)
     return {"서울특별시": {"강남구": ["역삼동", "논현동", "청담동"]}, "경기도": {"수원시 팔달구": ["인계동", "행궁동"]}}
 
 with st.spinner("🚀 데이터베이스를 로딩 중입니다..."):
     regions_data = load_korea_districts()
 
 # ==========================================
-# 4. 좌측 사이드바 (3단계 제어부)
+# 4. 좌측 사이드바 (가상 키보드 원천 차단형 UI)
 # ==========================================
 with st.sidebar:
     st.markdown("<h2 style='text-align: center; color: #d32f2f;'>🔍 로컬 맛집 탐색기</h2>", unsafe_allow_html=True)
-    st.markdown("<p style='text-align: center; color: #888; font-size: 0.85rem;'>전국 읍·면·동 100% 정밀 탐색</p>", unsafe_allow_html=True)
     st.write("---")
     
-    # 1단계: 시/도
+    # Selectbox 대신 Radio 버튼 사용 (CSS로 스크롤 가능하게 커스텀됨)
     sido_list = sorted(list(regions_data.keys()))
-    selected_sido = st.selectbox("📍 1단계: 시/도", sido_list)
+    selected_sido = st.radio("📍 1단계: 시/도", sido_list, index=sido_list.index("서울특별시") if "서울특별시" in sido_list else 0)
     
-    # 2단계: 시/군/구 (일반구 포함)
     sigungu_list = sorted(list(regions_data.get(selected_sido, {}).keys()))
-    selected_sigungu = st.selectbox("📌 2단계: 시/군/구", sigungu_list if sigungu_list else ["선택불가"])
+    selected_sigungu = st.radio("📌 2단계: 시/군/구", sigungu_list if sigungu_list else ["선택불가"])
     
-    # 3단계: 읍/면/동
     dong_list = regions_data.get(selected_sido, {}).get(selected_sigungu, [])
     dong_options = ["전체"] + dong_list
-    selected_dong = st.selectbox("🏘️ 3단계: 읍/면/동", dong_options)
+    selected_dong = st.radio("🏘️ 3단계: 읍/면/동", dong_options)
     
-    # 4단계: 카테고리 필터
     category = st.selectbox("🍽️ 메뉴 선택", ["통합 (맛집 전체)", "순대국", "스파게티", "돈가스", "뷔페", "해장국", "고기집", "카페"])
     
     st.write("---")
@@ -195,7 +199,6 @@ if search_clicked:
     
     search_keyword = category if category != "통합 (맛집 전체)" else "맛집"
     
-    # 읍면동 선택 여부에 따른 정밀 쿼리 조합
     if selected_dong == "전체":
         query = f"{selected_sido} {selected_sigungu} {search_keyword}"
     else:
@@ -206,7 +209,6 @@ if search_clicked:
     url = "https://dapi.kakao.com/v2/local/search/keyword.json"
     headers = {"Authorization": f"KakaoAK {KAKAO_API_KEY}"}
     
-    # 학원, 병원 등 오탐지 원천 차단 (음식점 FD6 / 카페 CE7)
     cat_code = "CE7" if category == "카페" else "FD6"
     params = {"query": query, "category_group_code": cat_code, "size": 15, "sort": "accuracy"}
     
