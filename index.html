@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>전국 정밀 맛집 지도 (개인 전용)</title>
+  <!-- CSV 파싱 라이브러리 (인코딩 및 따옴표 쉼표 자동 처리) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <!-- 카카오맵 SDK (본인의 JavaScript 앱 키로 교체하세요) -->
+  <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=afee4e5b8ec9bd141e283f38208f1ba0&libraries=services"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --bg-light: #f8fafc;
+      --border: #e2e8f0;
+      --text-main: #0f172a;
+      --text-sub: #475569;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "맑은 고딕", sans-serif; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: var(--bg-light); color: var(--text-main); }
+
+    /* 레이아웃: PC 및 태블릿 (가로 768px 이상 -> 좌우 분할) */
+    .app-container {
+      display: flex;
+      flex-direction: row;
+      width: 100%;
+      height: 100%;
+    }
+    .sidebar {
+      width: 400px;
+      height: 100%;
+      background: #fff;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      z-index: 10;
+    }
+    .map-wrapper {
+      flex: 1;
+      height: 100%;
+      position: relative;
+    }
+    #map { width: 100%; height: 100%; }
+
+    /* 모바일 대응 (세로 767px 이하 -> 상단 지도 + 하단 리스트) */
+    @media (max-width: 767px) {
+      .app-container { flex-direction: column-reverse; }
+      .map-wrapper { width: 100%; height: 48%; }
+      .sidebar {
+        width: 100%;
+        height: 52%;
+        border-right: none;
+        border-top: 2px solid var(--border);
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 -4px 12px rgba(0,0,0,0.08);
+      }
+    }
+
+    /* 상단 헤더 및 컨트롤 패널 */
+    .header {
+      padding: 12px 16px;
+      background: #1e293b;
+      color: #fff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .header h1 { font-size: 16px; font-weight: 700; }
+    .header-actions { display: flex; gap: 6px; }
+    .btn {
+      padding: 6px 10px;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-upload { background: #3b82f6; color: #fff; }
+    .btn-gps { background: #10b981; color: #fff; }
+    .btn-reset { background: #64748b; color: #fff; }
+    .btn:active { opacity: 0.85; }
+
+    /* 필터 영역 */
+    .filter-box {
+      padding: 10px 14px;
+      background: var(--bg-light);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .select-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+    }
+    select, input[type="text"] {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+    }
+    .status-bar {
+      font-size: 12px;
+      color: var(--text-sub);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* 맛집 리스트 영역 */
+    .list-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: #fff;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .card:hover, .card.active {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 4px;
+    }
+    .card-title { font-size: 15px; font-weight: 700; color: var(--text-main); }
+    .badge-menu {
+      background: #dbeafe;
+      color: #1e40af;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .badge-dist {
+      background: #dcfce7;
+      color: #166534;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-left: 4px;
+    }
+    .card-addr { font-size: 12px; color: var(--text-sub); margin-bottom: 6px; }
+    .card-memo { font-size: 12px; color: #334155; background: #f1f5f9; padding: 6px 8px; border-radius: 6px; margin-bottom: 8px; line-height: 1.4; }
+    .card-actions { display: flex; gap: 6px; }
+    .link-btn {
+      flex: 1;
+      text-align: center;
+      padding: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 6px;
+      text-decoration: none;
+    }
+    .link-kakao-app { background: #fee500; color: #191919; }
+    .link-kakao-web { background: #e2e8f0; color: #334155; }
+
+    /* 지도 위 플로팅 상태 알림 */
+    .map-toast {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.85);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 12px;
+      z-index: 20;
+      pointer-events: none;
+      display: none;
+    }
+    /* 인포윈도우 스타일 */
+    .iw-box { padding: 10px; min-width: 210px; font-size: 12px; line-height: 1.4; }
+    .iw-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; color: #0f172a; }
+    .iw-sub { color: #475569; margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+
+<div class="app-container">
+  <!-- 좌측(PC/태블릿) 또는 하단(모바일) 패널 -->
+  <aside class="sidebar">
+    <div class="header">
+      <h1>전국 정밀 맛집 지도</h1>
+      <div class="header-actions">
+        <label class="btn btn-upload" for="csvFileInput">📂 CSV 불러오기</label>
+        <input type="file" id="csvFileInput" accept=".csv" style="display:none" />
+        <button class="btn btn-gps" id="btnGpsSort">📍 내 주변순</button>
+      </div>
+    </div>
+
+    <div class="filter-box">
+      <div class="select-row">
+        <select id="selSido"><option value="">광역 시·도</option></select>
+        <select id="selSigungu"><option value="">시·군·구</option></select>
+        <select id="selDong"><option value="">읍·면·동</option></select>
+      </div>
+      <input type="text" id="searchInput" placeholder="식당명, 주력메뉴(순대국 등), 키워드 검색..." />
+      <div class="status-bar">
+        <span id="countText">저장된 맛집: 0곳</span>
+        <button class="btn btn-reset" id="btnResetFilter" style="padding: 3px 8px; font-size: 11px;">필터 초기화</button>
+      </div>
+    </div>
+
+    <div class="list-container" id="listContainer">
+      <div style="text-align:center; padding: 40px 20px; color:#64748b; font-size:13px;">
+        상단의 <b>[📂 CSV 불러오기]</b>를 눌러<br>수집한 맛집 CSV 파일을 선택하세요.<br><br>
+        한 번 불러온 데이터는 기기(IndexedDB)에<br>영구 저장되어 다음 접속 시 자동 로드됩니다.
+      </div>
+    </div>
+  </aside>
+
+  <!-- 우측(PC/태블릿) 또는 상단(모바일) 지도 영역 -->
+  <main class="map-wrapper">
+    <div id="map"></div>
+    <div class="map-toast" id="mapToast">좌표 변환 중...</div>
+  </main>
+</div>
+
+<script>
+  // ==========================================
+  // 1. IndexedDB 영구 저장소 설정 (모바일 대용량 지원)
+  // ==========================================
+  const DB_NAME = 'PersonalFoodMapDB';
+  const DB_VERSION = 1;
+  const STORE_DATA = 'restaurants';
+  const STORE_GEO = 'geocache';
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(STORE_DATA)) db.createObjectStore(STORE_DATA, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(STORE_GEO)) db.createObjectStore(STORE_GEO, { keyPath: 'addr' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function saveRestaurantsToDB(items) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_DATA, 'readwrite');
+      const store = tx.objectStore(STORE_DATA);
+      store.clear();
+      items.forEach(item => store.put(item));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function loadRestaurantsFromDB() {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_DATA, 'readonly');
+      const req = tx.objectStore(STORE_DATA).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function getGeoCache(addr) {
+    const db = await openDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_GEO, 'readonly');
+      const req = tx.objectStore(STORE_GEO).get(addr);
+      req.onsuccess = () => resolve(req.result ? { lat: req.result.lat, lng: req.result.lng } : null);
+      req.onerror = () => resolve(null);
+    });
+  }
+
+  async function setGeoCache(addr, lat, lng) {
+    const db = await openDB();
+    const tx = db.transaction(STORE_GEO, 'readwrite');
+    tx.objectStore(STORE_GEO).put({ addr, lat, lng });
+  }
+
+  // ==========================================
+  // 2. 전역 변수 및 카카오맵 초기화
+  // ==========================================
+  let allData = [];
+  let filteredData = [];
+  let markers = [];
+  let activeInfowindow = null;
+  let userLocation = null;
+
+  const mapContainer = document.getElementById('map');
+  const mapOption = {
+    center: new kakao.maps.LatLng(37.5665, 126.9780), // 초기 중심: 서울
+    level: 7
+  };
+  const map = new kakao.maps.Map(mapContainer, mapOption);
+  const geocoder = new kakao.maps.services.Geocoder();
+
+  function showToast(msg, duration = 2500) {
+    const toast = document.getElementById('mapToast');
+    toast.textContent = msg;
+    toast.style.display = 'block';
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => { toast.style.display = 'none'; }, duration);
+  }
+
+  // ==========================================
+  // 3. CSV 업로드 및 파싱 처리
+  // ==========================================
+  document.getElementById('csvFileInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    Papa.parse(file, {
+      header: true,
+      skipEmptyLines: true,
+      complete: async function(results) {
+        const parsed = results.data.map((row, idx) => {
+          // 컬럼명 유연하게 매핑
+          const sido = (row['광역자치단체'] || row['시도'] || '').trim();
+          const sigungu = (row['시/군/구'] || row['시군구'] || '').trim();
+          const dong = (row['읍/면/동'] || row['읍면동'] || '').trim();
+          const name = (row['식당명'] || row['상호명'] || '').trim();
+          const menu = (row['주력메뉴(순대국 등)'] || row['주력메뉴'] || row['메뉴'] || '').trim();
+          const addr = (row['정확한 도로명주소'] || row['도로명주소'] || row['주소'] || '').trim();
+          const kakaoUrl = (row['카카오맵 링크'] || row['링크'] || '').trim();
+          const memo = (row['검증근거(블로그/리뷰 요약)'] || row['검증근거'] || row['비고'] || '').trim();
+
+          return { id: idx + 1, sido, sigungu, dong, name, menu, addr, kakaoUrl, memo, lat: null, lng: null };
+        }).filter(item => item.name && item.addr);
+
+        if (parsed.length === 0) {
+          alert('유효한 맛집 데이터가 없습니다. CSV 헤더(광역자치단체, 시/군/구, 읍/면/동, 식당명, 정확한 도로명주소 등)를 확인하세요.');
+          return;
+        }
+
+        allData = parsed;
+        await saveRestaurantsToDB(allData);
+        initRegionFilters();
+        applyFilters();
+        showToast(`총 ${allData.length}개 맛집 데이터를 기기에 저장했습니다.`);
+      }
+    });
+  });
+
+  // ==========================================
+  // 4. 계층형 행정구역 필터 (시·도 -> 시·군·구 -> 읍·면·동)
+  // ==========================================
+  const selSido = document.getElementById('selSido');
+  const selSigungu = document.getElementById('selSigungu');
+  const selDong = document.getElementById('selDong');
+  const searchInput = document.getElementById('searchInput');
+
+  function initRegionFilters() {
+    const sidos = [...new Set(allData.map(d => d.sido).filter(Boolean))].sort();
+    selSido.innerHTML = '<option value="">광역 시·도 (전체)</option>' + sidos.map(s => `<option value="${s}">${s}</option>`).join('');
+    updateSigunguOptions();
+  }
+
+  function updateSigunguOptions() {
+    const sido = selSido.value;
+    const filtered = sido ? allData.filter(d => d.sido === sido) : allData;
+    const sigungus = [...new Set(filtered.map(d => d.sigungu).filter(Boolean))].sort();
+    selSigungu.innerHTML = '<option value="">시·군·구 (전체)</option>' + sigungus.map(s => `<option value="${s}">${s}</option>`).join('');
+    updateDongOptions();
+  }
+
+  function updateDongOptions() {
+    const sido = selSido.value;
+    const sigungu = selSigungu.value;
+    let filtered = allData;
+    if (sido) filtered = filtered.filter(d => d.sido === sido);
+    if (sigungu) filtered = filtered.filter(d => d.sigungu === sigungu);
+    const dongs = [...new Set(filtered.map(d => d.dong).filter(Boolean))].sort();
+    selDong.innerHTML = '<option value="">읍·면·동 (전체)</option>' + dongs.map(d => `<option value="${d}">${d}</option>`).join('');
+  }
+
+  selSido.addEventListener('change', () => { updateSigunguOptions(); applyFilters(); });
+  selSigungu.addEventListener('change', () => { updateDongOptions(); applyFilters(); });
+  selDong.addEventListener('change', applyFilters);
+  searchInput.addEventListener('input', applyFilters);
+
+  document.getElementById('btnResetFilter').addEventListener('click', () => {
+    selSido.value = '';
+    updateSigunguOptions();
+    searchInput.value = '';
+    userLocation = null;
+    applyFilters();
+  });
+
+  // ==========================================
+  // 5. GPS 거리 계산 및 내 주변순 정렬
+  // ==========================================
+  function getDistanceKm(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon/2) * Math.sin(dLon/2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  document.getElementById('btnGpsSort').addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      alert('이 기기/브라우저에서는 GPS 위치 기능을 지원하지 않습니다.');
+      return;
+    }
+    showToast('현재 GPS 위치를 확인 중입니다...');
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        map.setCenter(new kakao.maps.LatLng(userLocation.lat, userLocation.lng));
+        map.setLevel(5);
+        showToast('내 주변 가까운 순으로 정렬합니다.');
+        await applyFilters(true);
+      },
+      (err) => {
+        alert('위치 권한이 차단되었거나 GPS 신호를 잡을 수 없습니다. 브라우저 위치 권한을 허용해 주세요.');
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  });
+
+  // ==========================================
+  // 6. 필터 적용, 지오코딩 캐시 및 리스트/지도 렌더링
+  // ==========================================
+  async function resolveCoordinates(item) {
+    if (item.lat && item.lng) return { lat: item.lat, lng: item.lng };
+    const cached = await getGeoCache(item.addr);
+    if (cached) {
+      item.lat = cached.lat;
+      item.lng = cached.lng;
+      return cached;
+    }
+    return new Promise((resolve) => {
+      geocoder.addressSearch(item.addr, async (result, status) => {
+        if (status === kakao.maps.services.Status.OK && result[0]) {
+          const lat = parseFloat(result[0].y);
+          const lng = parseFloat(result[0].x);
+          item.lat = lat;
+          item.lng = lng;
+          await setGeoCache(item.addr, lat, lng);
+          resolve({ lat, lng });
+        } else {
+          resolve(null);
+        }
+      });
+    });
+  }
+
+  async function applyFilters(sortByGps = false) {
+    const sido = selSido.value;
+    const sigungu = selSigungu.value;
+    const dong = selDong.value;
+    const kw = searchInput.value.trim().toLowerCase();
+
+    let list = allData.filter(d => {
+      if (sido && d.sido !== sido) return false;
+      if (sigungu && d.sigungu !== sigungu) return false;
+      if (dong && d.dong !== dong) return false;
+      if (kw) {
+        const target = `${d.name} ${d.menu} ${d.addr} ${d.memo}`.toLowerCase();
+        if (!target.includes(kw)) return false;
+      }
+      return true;
+    });
+
+    // GPS 정렬 요청 시 전체 또는 필터된 항목의 좌표를 확보하여 거리 계산
+    if (sortByGps && userLocation) {
+      showToast('거리 계산을 위해 좌표를 동기화 중...');
+      for (let item of list) {
+        const coords = await resolveCoordinates(item);
+        if (coords) {
+          item.distance = getDistanceKm(userLocation.lat, userLocation.lng, coords.lat, coords.lng);
+        } else {
+          item.distance = 99999;
+        }
+      }
+      list.sort((a, b) => a.distance - b.distance);
+    }
+
+    filteredData = list;
+    document.getElementById('countText').textContent = `검색 결과: ${filteredData.length}곳 (전체 ${allData.length}곳)`;
+    renderListAndMarkers();
+  }
+
+  function clearMarkers() {
+    markers.forEach(m => m.setMap(null));
+    markers = [];
+    if (activeInfowindow) activeInfowindow.close();
+  }
+
+  // 모바일 카카오맵 앱 호출 URL 생성
+  function getKakaoLinks(item) {
+    const query = encodeURIComponent(`${item.sigungu} ${item.name}`);
+    const appScheme = `kakaomap://search?q=${query}`;
+    const webUrl = item.kakaoUrl && item.kakaoUrl.startsWith('http')
+      ? item.kakaoUrl
+      : `https://map.kakao.com/link/search/${query}`;
+    return { appScheme, webUrl };
+  }
+
+  async function renderListAndMarkers() {
+    const container = document.getElementById('listContainer');
+    container.innerHTML = '';
+    clearMarkers();
+
+    if (filteredData.length === 0) {
+      container.innerHTML = '<div style="text-align:center; padding:30px; color:#64748b; font-size:13px;">조건에 일치하는 맛집이 없습니다.</div>';
+      return;
+    }
+
+    // 한 번에 너무 많은 마커를 찍어 브라우저가 느려지는 것을 방지 (최대 100개 우선 렌더링)
+    const displayItems = filteredData.slice(0, 100);
+    const bounds = new kakao.maps.LatLngBounds();
+    let validMarkerCount = 0;
+
+    for (let i = 0; i < displayItems.length; i++) {
+      const item = displayItems[i];
+      const { appScheme, webUrl } = getKakaoLinks(item);
+      const distBadge = (userLocation && item.distance !== undefined && item.distance < 9999)
+        ? `<span class="badge-dist">${item.distance < 1 ? Math.round(item.distance * 1000) + 'm' : item.distance.toFixed(1) + 'km'}</span>`
+        : '';
+
+      // 리스트 카드 생성
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="card-top">
+          <div>
+            <span class="card-title">${item.name}</span>
+            ${distBadge}
+          </div>
+          ${item.menu ? `<span class="badge-menu">${item.menu}</span>` : ''}
+        </div>
+        <div class="card-addr">${item.addr}</div>
+        ${item.memo ? `<div class="card-memo">${item.memo}</div>` : ''}
+        <div class="card-actions">
+          <a href="${appScheme}" class="link-btn link-kakao-app" onclick="handleAppOpen(event, '${appScheme}', '${webUrl}')">📱 카카오맵 앱</a>
+          <a href="${webUrl}" target="_blank" rel="noopener" class="link-btn link-kakao-web">🌐 웹 지도</a>
+        </div>
+      `;
+      container.appendChild(card);
+
+      // 좌표 변환 및 마커 생성
+      const coords = await resolveCoordinates(item);
+      if (coords) {
+        const position = new kakao.maps.LatLng(coords.lat, coords.lng);
+        const marker = new kakao.maps.Marker({ map, position, title: item.name });
+        markers.push(marker);
+        bounds.extend(position);
+        validMarkerCount++;
+
+        const iwContent = `
+          <div class="iw-box">
+            <div class="iw-title">${item.name}</div>
+            <div class="iw-sub">${item.menu ? `[${item.menu}] ` : ''}${item.addr}</div>
+            <a href="${webUrl}" target="_blank" style="color:#2563eb; font-weight:600; text-decoration:none;">카카오맵 상세보기 &rarr;</a>
+          </div>
+        `;
+        const infowindow = new kakao.maps.InfoWindow({ content: iwContent, removable: true });
+
+        const focusItem = () => {
+          document.querySelectorAll('.card').forEach(c => c.classList.remove('active'));
+          card.classList.add('active');
+          if (activeInfowindow) activeInfowindow.close();
+          infowindow.open(map, marker);
+          activeInfowindow = infowindow;
+          map.panTo(position);
+        };
+
+        kakao.maps.event.addListener(marker, 'click', focusItem);
+        card.addEventListener('click', (e) => {
+          if (e.target.tagName === 'A') return;
+          focusItem();
+        });
+      }
+    }
+
+    if (validMarkerCount > 0 && !userLocation) {
+      map.setBounds(bounds);
+    }
+  }
+
+  // 모바일 앱 실행 시도 후 미설치 시 웹 폴백
+  function handleAppOpen(e, appScheme, webUrl) {
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (!isMobile) return; // PC에서는 기본 동작 무시 또는 웹 링크 유도
+    e.preventDefault();
+    const start = Date.now();
+    window.location.href = appScheme;
+    setTimeout(() => {
+      if (Date.now() - start < 1500) {
+        window.open(webUrl, '_blank');
+      }
+    }, 1000);
+  }
+
+  // ==========================================
+  // 7. 초기 실행: 기기 IndexedDB에 저장된 기존 맛집 자동 로드
+  // ==========================================
+  (async function initApp() {
+    try {
+      const saved = await loadRestaurantsFromDB();
+      if (saved && saved.length > 0) {
+        allData = saved;
+        initRegionFilters();
+        applyFilters();
+        showToast(`저장된 맛집 ${allData.length}곳을 불러왔습니다.`);
+      }
+    } catch (err) {
+      console.error('DB 로드 오류:', err);
+    }
+  })();
+</script>
+</body>
+</html>
