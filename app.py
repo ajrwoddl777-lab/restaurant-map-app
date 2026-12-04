@@ -2,11 +2,52 @@ import streamlit as st
 import requests
 import pandas as pd
 
-# 1. 페이지 및 UI 초기 설정 (태블릿 가로 모드 최적화)
-st.set_page_config(page_title="프라이빗 전국 맛집 검색기", page_icon="🍲", layout="wide")
+# 1. 페이지 및 UI 초기 설정 (넓은 화면, 다크 테마 감성)
+st.set_page_config(page_title="프리미엄 전국 맛집 검색기", page_icon="🍷", layout="wide")
 
-st.markdown("<h2 style='text-align: center; color: #d32f2f;'>🇰🇷 100% 팩트 기반 전국 맛집 검색기</h2>", unsafe_allow_html=True)
-st.markdown("<p style='text-align: center; color: gray;'>카카오맵 API 실시간 연동 (가짜 주소 원천 차단)</p>", unsafe_allow_html=True)
+# 프리미엄 다크 테마 커스텀 CSS 적용
+st.markdown("""
+<style>
+    /* 전체 배경을 어두운 톤으로 변경 */
+    .stApp {
+        background-color: #121212;
+    }
+    /* 상단 타이틀 그라데이션 효과 */
+    .main-title {
+        text-align: center;
+        font-size: 2.5rem;
+        font-weight: 900;
+        background: -webkit-linear-gradient(45deg, #ff6b6b, #c0392b);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        margin-bottom: 5px;
+    }
+    .sub-title {
+        text-align: center;
+        color: #a0a0a0;
+        font-size: 1.1rem;
+        margin-bottom: 35px;
+    }
+    /* 검색 버튼 스타일 고급화 */
+    div.stButton > button:first-child {
+        background: linear-gradient(135deg, #d32f2f, #b71c1c);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        padding: 12px 24px;
+        font-size: 16px;
+        font-weight: bold;
+        transition: all 0.3s ease;
+    }
+    div.stButton > button:first-child:hover {
+        box-shadow: 0 6px 15px rgba(211, 47, 47, 0.4);
+        transform: translateY(-2px);
+    }
+</style>
+""", unsafe_allow_html=True)
+
+st.markdown("<div class='main-title'>🇰🇷 프리미엄 로컬 맛집 검색기</div>", unsafe_allow_html=True)
+st.markdown("<div class='sub-title'>실시간 카카오맵 API 연동 · 100% 검증 데이터</div>", unsafe_allow_html=True)
 st.write("---")
 
 # 2. 카카오 API 키 보안 로드
@@ -37,19 +78,19 @@ regions = {
     "제주": ["제주시", "서귀포시"]
 }
 
-# 4. 검색 조건 입력 영역
+# 4. 검색 조건 입력 영역 (세련된 레이아웃)
 col1, col2, col3 = st.columns(3)
 with col1:
-    selected_region = st.selectbox("1. 시/도 선택", list(regions.keys()))
+    selected_region = st.selectbox("📍 시/도 선택", list(regions.keys()))
 with col2:
-    selected_district = st.selectbox("2. 구/군 선택", regions[selected_region])
+    selected_district = st.selectbox("📌 구/군 선택", regions[selected_region])
 with col3:
-    category = st.selectbox("3. 메뉴 선택", ["통합 Top15 (맛집 전체)", "순대국", "스파게티", "돈가스", "뷔페", "해장국", "고기집"])
+    category = st.selectbox("🍽️ 메뉴 선택", ["통합 Top15 (맛집 전체)", "순대국", "스파게티", "돈가스", "뷔페", "해장국", "고기집", "카페"])
 
-st.write("---")
+st.write("")
 
 # 5. 카카오 로컬 API 통신 및 데이터 렌더링
-if st.button("실시간 정확한 식당 검색 🔍", use_container_width=True):
+if st.button("실시간 정밀 검색 시작", use_container_width=True):
     search_keyword = category if category != "통합 Top15 (맛집 전체)" else "맛집"
     query = f"{selected_region} {selected_district} {search_keyword}"
     
@@ -57,7 +98,7 @@ if st.button("실시간 정확한 식당 검색 🔍", use_container_width=True)
     headers = {"Authorization": f"KakaoAK {KAKAO_API_KEY}"}
     params = {"query": query, "size": 15, "sort": "accuracy"}
     
-    with st.spinner(f"카카오맵 서버에서 '{query}' 데이터를 실시간으로 가져오는 중입니다..."):
+    with st.spinner(f"서버에서 '{query}' 실시간 데이터를 추출하는 중입니다..."):
         try:
             response = requests.get(url, headers=headers, params=params)
             
@@ -67,26 +108,25 @@ if st.button("실시간 정확한 식당 검색 🔍", use_container_width=True)
                 if places:
                     df_data = []
                     for p in places:
-                        # 정확한 도로명 주소 우선, 없으면 지번 주소
                         address = p.get('road_address_name') if p.get('road_address_name') else p.get('address_name')
                         df_data.append({
                             "상호명": p.get('place_name', '이름 없음'),
                             "분류": p.get('category_name', '').split('>')[-1].strip(),
-                            "주소": address,
+                            "정확한 주소": address,
                             "전화번호": p.get('phone', '-'),
-                            "지도 링크": p.get('place_url', '')
+                            "카카오맵 링크": p.get('place_url', '')
                         })
                     
-                    st.success(f"검색 성공! 총 {len(df_data)}개의 검증된 실제 식당을 찾았습니다.")
+                    st.success(f"검색 완료! 총 {len(df_data)}개의 검증된 실제 식당을 찾았습니다.")
                     
                     df = pd.DataFrame(df_data)
                     df.index = df.index + 1
                     
-                    # 태블릿 화면에 맞춘 데이터프레임 UI 구성 (링크 클릭 가능하도록 설정)
+                    # 데이터프레임 UI 구성
                     st.dataframe(
                         df,
                         column_config={
-                            "지도 링크": st.column_config.LinkColumn("상세 보기 (카카오맵)"),
+                            "카카오맵 링크": st.column_config.LinkColumn("상세 보기 (지도 연결)"),
                         },
                         use_container_width=True,
                         height=550
