@@ -12,13 +12,24 @@ st.set_page_config(page_title="프리미엄 전국 맛집 검색기", page_icon=
 
 st.markdown("""
 <style>
+    /* 전체 배경 */
     .stApp { background-color: #121212; color: #ffffff; }
+    
+    /* [핵심 패치] 모바일/태블릿 가상 키보드 팝업 원천 차단 */
+    div[data-baseweb="select"] input {
+        pointer-events: none !important;
+        caret-color: transparent !important;
+    }
+    
+    /* 스마트폰-태블릿-PC 자동 반응형 그리드 */
     .grid-container {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
         gap: 20px;
         padding: 10px 0;
     }
+    
+    /* 카드 디자인 */
     .restaurant-card {
         background-color: #1e1e1e;
         border: 1px solid #333;
@@ -32,9 +43,13 @@ st.markdown("""
         height: 100%;
     }
     .restaurant-card:hover { transform: translateY(-5px); border-color: #d32f2f; }
+    
+    /* 카드 내 텍스트 스타일 */
     .card-title { font-size: 1.4rem; font-weight: 900; color: #ffca28; margin-bottom: 8px; line-height: 1.3; }
     .card-category { font-size: 0.85rem; font-weight: bold; color: #ffffff; background-color: #d32f2f; padding: 4px 10px; border-radius: 6px; display: inline-block; margin-bottom: 15px; }
     .card-text { font-size: 1rem; color: #e0e0e0; margin: 6px 0; line-height: 1.4; word-break: keep-all; }
+    
+    /* 지도 링크 버튼 */
     .map-btn {
         display: block; text-align: center; background: #333333; color: white !important;
         text-decoration: none; padding: 12px; border-radius: 8px; font-weight: bold;
@@ -54,13 +69,13 @@ except KeyError:
     st.stop()
 
 # ==========================================
-# 3. [핵심] 외부 통신 0% 보장형 내장 데이터 로더
+# 3. 외부 통신 0% 보장형 내장 데이터 로더
 # ==========================================
-@st.cache_data(ttl=None) # 캐시를 영구적으로 유지
+@st.cache_data(ttl=None)
 def load_korea_districts():
     local_file = "korea_regions.json"
     
-    # 1단계: 완벽한 내장 데이터(로컬 파일) 우선 사용. (파일이 있으면 외부 통신 절대 안 함)
+    # 1단계: 완벽한 내장 데이터(로컬 파일) 우선 사용
     if os.path.exists(local_file):
         try:
             with open(local_file, "r", encoding="utf-8") as f:
@@ -84,7 +99,7 @@ def load_korea_districts():
                 sido = parts[0]
                 sigungu, dong = None, None
                 
-                # 대도시 일반구(수원시 팔달구 등) 완벽 분리 파싱
+                # 대도시 일반구 완벽 분리 파싱
                 if len(parts) == 2:
                     sigungu = parts[1]
                 elif len(parts) >= 3:
@@ -104,7 +119,6 @@ def load_korea_districts():
                 for sgg in hierarchy[sd]:
                     hierarchy[sd][sgg] = sorted(list(hierarchy[sd][sgg]))
                     
-            # 3단계: 데이터를 성공적으로 가져왔다면 로컬 '내장 파일'로 영구 저장
             with open(local_file, "w", encoding="utf-8") as f:
                 json.dump(hierarchy, f, ensure_ascii=False)
                 
@@ -112,7 +126,7 @@ def load_korea_districts():
     except Exception:
         pass
         
-    # 4단계: 만약 최초 1회 생성 시점에도 에러가 난다면, 파이썬 라이브러리(PublicDataReader)로 우회 시도
+    # 3단계: 공공 API 에러 발생 시, PublicDataReader 로컬 데이터로 우회 시도
     try:
         df = pdr.code_bdong()
         active_df = df[df['말소일자'].isna() | (df['말소일자'] == '')]
@@ -141,7 +155,7 @@ def load_korea_districts():
     # 최후의 비상용 폴백 데이터 (절대 앱이 멈추지 않도록 보장)
     return {"서울특별시": {"강남구": ["역삼동", "논현동", "청담동"]}, "경기도": {"수원시 팔달구": ["인계동", "행궁동"]}}
 
-with st.spinner("🚀 대한민국 전체 읍·면·동 내장 데이터를 구축 중입니다. (최초 1회만 약 3초 소요, 이후 0.1초)"):
+with st.spinner("🚀 데이터베이스를 로딩 중입니다..."):
     regions_data = load_korea_districts()
 
 # ==========================================
