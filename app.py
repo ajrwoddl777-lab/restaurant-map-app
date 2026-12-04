@@ -49,7 +49,7 @@ st.markdown("""
     }
     .map-btn:hover { background: #d32f2f; }
     
-    /* [핵심 패치] 라디오 버튼을 세련된 토글/스크롤 박스로 개조 (가상 키보드 팝업 완전 차단) */
+    /* [핵심 수정] 라디오 버튼 스타일 개선: 가독성 확보 및 가상 키보드 차단 유지 */
     div[role="radiogroup"] {
         display: flex;
         flex-direction: column;
@@ -57,18 +57,29 @@ st.markdown("""
         overflow-y: auto;
         background-color: #1e1e1e;
         border-radius: 8px;
-        padding: 10px;
-        border: 1px solid #333;
+        padding: 5px;
+        border: 1px solid #444;
     }
+    /* 라디오 버튼의 텍스트 색상을 강제 흰색으로 변경하고 터치 영역 확대 */
     div[role="radiogroup"] label {
-        padding: 8px 12px;
-        margin: 2px 0;
-        border-radius: 6px;
+        padding: 10px 12px !important;
+        margin: 2px 0 !important;
+        border-radius: 6px !important;
+        color: white !important; 
+        font-size: 1rem !important;
         transition: background-color 0.2s;
+        cursor: pointer;
     }
+    /* 터치/클릭 시 효과 */
     div[role="radiogroup"] label:hover {
-        background-color: #2c2c2c;
+        background-color: #333333 !important;
     }
+    
+    /* 스크롤바 디자인 (태블릿/PC에서만 보임) */
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: #1e1e1e; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb { background: #555; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #888; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -167,13 +178,12 @@ with st.spinner("🚀 데이터베이스를 로딩 중입니다..."):
     regions_data = load_korea_districts()
 
 # ==========================================
-# 4. 좌측 사이드바 (가상 키보드 원천 차단형 UI)
+# 4. 좌측 사이드바 (가상 키보드 차단 및 가독성 최적화 UI)
 # ==========================================
 with st.sidebar:
     st.markdown("<h2 style='text-align: center; color: #d32f2f;'>🔍 로컬 맛집 탐색기</h2>", unsafe_allow_html=True)
     st.write("---")
     
-    # Selectbox 대신 Radio 버튼 사용 (CSS로 스크롤 가능하게 커스텀됨)
     sido_list = sorted(list(regions_data.keys()))
     selected_sido = st.radio("📍 1단계: 시/도", sido_list, index=sido_list.index("서울특별시") if "서울특별시" in sido_list else 0)
     
@@ -184,7 +194,8 @@ with st.sidebar:
     dong_options = ["전체"] + dong_list
     selected_dong = st.radio("🏘️ 3단계: 읍/면/동", dong_options)
     
-    category = st.selectbox("🍽️ 메뉴 선택", ["통합 (맛집 전체)", "순대국", "스파게티", "돈가스", "뷔페", "해장국", "고기집", "카페"])
+    # 메뉴 선택은 타이핑할 일이 없으므로 라디오 버튼 통일
+    category = st.radio("🍽️ 메뉴 선택", ["통합 (맛집 전체)", "순대국", "스파게티", "돈가스", "뷔페", "해장국", "고기집", "카페"])
     
     st.write("---")
     search_clicked = st.button("탐색 시작 🚀", use_container_width=True, type="primary")
