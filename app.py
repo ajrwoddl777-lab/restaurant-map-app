@@ -1,63 +1,59 @@
 import streamlit as st
 import requests
-import pandas as pd
 
-# 1. 페이지 및 UI 초기 설정 (넓은 화면, 다크 테마 감성)
-st.set_page_config(page_title="프리미엄 전국 맛집 검색기", page_icon="🍷", layout="wide")
+# 1. 페이지 초기 설정 (넓은 화면, 사이드바 확장)
+st.set_page_config(page_title="전국 맛집 탐색기", page_icon="🍲", layout="wide", initial_sidebar_state="expanded")
 
-# 프리미엄 다크 테마 커스텀 CSS 적용
+# 2. 프리미엄 다크 테마 커스텀 CSS (카드 디자인)
 st.markdown("""
 <style>
-    /* 전체 배경을 어두운 톤으로 변경 */
-    .stApp {
-        background-color: #121212;
+    /* 배경 및 기본 폰트 */
+    .stApp { background-color: #121212; color: #ffffff; }
+    
+    /* 카드 디자인 */
+    .restaurant-card {
+        background-color: #1e1e1e;
+        border: 1px solid #333;
+        border-radius: 12px;
+        padding: 20px;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        transition: transform 0.2s ease;
     }
-    /* 상단 타이틀 그라데이션 효과 */
-    .main-title {
+    .restaurant-card:hover {
+        transform: translateY(-5px);
+        border-color: #d32f2f;
+    }
+    
+    /* 카드 내 텍스트 스타일 */
+    .card-title { font-size: 1.3rem; font-weight: 800; color: #ffb300; margin-bottom: 5px; }
+    .card-category { font-size: 0.85rem; color: #b0bec5; background-color: #263238; padding: 3px 8px; border-radius: 4px; display: inline-block; margin-bottom: 10px; }
+    .card-text { font-size: 0.95rem; color: #e0e0e0; margin: 4px 0; }
+    
+    /* 지도 링크 버튼 */
+    .map-btn {
+        display: block;
         text-align: center;
-        font-size: 2.5rem;
-        font-weight: 900;
-        background: -webkit-linear-gradient(45deg, #ff6b6b, #c0392b);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        margin-bottom: 5px;
-    }
-    .sub-title {
-        text-align: center;
-        color: #a0a0a0;
-        font-size: 1.1rem;
-        margin-bottom: 35px;
-    }
-    /* 검색 버튼 스타일 고급화 */
-    div.stButton > button:first-child {
         background: linear-gradient(135deg, #d32f2f, #b71c1c);
-        color: white;
-        border: none;
-        border-radius: 8px;
-        padding: 12px 24px;
-        font-size: 16px;
+        color: white !important;
+        text-decoration: none;
+        padding: 10px;
+        border-radius: 6px;
         font-weight: bold;
-        transition: all 0.3s ease;
+        margin-top: 15px;
     }
-    div.stButton > button:first-child:hover {
-        box-shadow: 0 6px 15px rgba(211, 47, 47, 0.4);
-        transform: translateY(-2px);
-    }
+    .map-btn:hover { background: #ff5252; }
 </style>
 """, unsafe_allow_html=True)
 
-st.markdown("<div class='main-title'>🇰🇷 프리미엄 로컬 맛집 검색기</div>", unsafe_allow_html=True)
-st.markdown("<div class='sub-title'>실시간 카카오맵 API 연동 · 100% 검증 데이터</div>", unsafe_allow_html=True)
-st.write("---")
-
-# 2. 카카오 API 키 보안 로드
+# 3. 카카오 API 키 로드
 try:
     KAKAO_API_KEY = st.secrets["KAKAO_API_KEY"]
 except KeyError:
-    st.error("❗ API 키가 설정되지 않았습니다. Streamlit Cloud의 Advanced Settings -> Secrets에 'KAKAO_API_KEY'를 등록해 주세요.")
+    st.error("❗ Streamlit Secrets에 'KAKAO_API_KEY'가 없습니다.")
     st.stop()
 
-# 3. 전국 250개 시군구 행정구역 데이터
+# 4. 행정구역 데이터
 regions = {
     "서울": ["강남구", "강동구", "강북구", "강서구", "관악구", "광진구", "구로구", "금천구", "노원구", "도봉구", "동대문구", "동작구", "마포구", "서대문구", "서초구", "성동구", "성북구", "송파구", "양천구", "영등포구", "용산구", "은평구", "종로구", "중구", "중랑구"],
     "부산": ["강서구", "금정구", "기장군", "남구", "동구", "동래구", "부산진구", "북구", "사상구", "사하구", "서구", "수영구", "연제구", "영도구", "중구", "해운대구"],
@@ -78,19 +74,23 @@ regions = {
     "제주": ["제주시", "서귀포시"]
 }
 
-# 4. 검색 조건 입력 영역 (세련된 레이아웃)
-col1, col2, col3 = st.columns(3)
-with col1:
+# 5. 좌측 사이드바 (제어부)
+with st.sidebar:
+    st.markdown("<h2 style='text-align: center; color: #d32f2f;'>🔍 맛집 탐색기</h2>", unsafe_allow_html=True)
+    st.write("카카오맵 실시간 데이터 연동")
+    st.write("---")
+    
     selected_region = st.selectbox("📍 시/도 선택", list(regions.keys()))
-with col2:
     selected_district = st.selectbox("📌 구/군 선택", regions[selected_region])
-with col3:
-    category = st.selectbox("🍽️ 메뉴 선택", ["통합 Top15 (맛집 전체)", "순대국", "스파게티", "돈가스", "뷔페", "해장국", "고기집", "카페"])
+    category = st.selectbox("🍽️ 메뉴 선택", ["통합 Top15 (맛집 전체)", "순대국", "스파게티", "돈가스", "뷔페", "해장국", "고기집"])
+    
+    st.write("---")
+    search_clicked = st.button("탐색 시작 🚀", use_container_width=True)
 
-st.write("")
+# 6. 우측 메인 대시보드 (출력부)
+st.markdown("<h1 style='color: white;'>🍽️ 로컬 맛집 정밀 탐색 결과</h1>", unsafe_allow_html=True)
 
-# 5. 카카오 로컬 API 통신 및 데이터 렌더링
-if st.button("실시간 정밀 검색 시작", use_container_width=True):
+if search_clicked:
     search_keyword = category if category != "통합 Top15 (맛집 전체)" else "맛집"
     query = f"{selected_region} {selected_district} {search_keyword}"
     
@@ -98,42 +98,42 @@ if st.button("실시간 정밀 검색 시작", use_container_width=True):
     headers = {"Authorization": f"KakaoAK {KAKAO_API_KEY}"}
     params = {"query": query, "size": 15, "sort": "accuracy"}
     
-    with st.spinner(f"서버에서 '{query}' 실시간 데이터를 추출하는 중입니다..."):
+    with st.spinner(f"'{query}' 실시간 팩트 데이터를 수집 중입니다..."):
         try:
             response = requests.get(url, headers=headers, params=params)
-            
             if response.status_code == 200:
                 places = response.json().get('documents', [])
                 
                 if places:
-                    df_data = []
-                    for p in places:
-                        address = p.get('road_address_name') if p.get('road_address_name') else p.get('address_name')
-                        df_data.append({
-                            "상호명": p.get('place_name', '이름 없음'),
-                            "분류": p.get('category_name', '').split('>')[-1].strip(),
-                            "정확한 주소": address,
-                            "전화번호": p.get('phone', '-'),
-                            "카카오맵 링크": p.get('place_url', '')
-                        })
+                    st.success(f"📍 **{selected_region} {selected_district}**에서 총 **{len(places)}개**의 실제 식당을 찾았습니다.")
+                    st.write("")
                     
-                    st.success(f"검색 완료! 총 {len(df_data)}개의 검증된 실제 식당을 찾았습니다.")
+                    # 태블릿에 맞춰 2열로 카드 배치 (스마트폰에서는 자동 1열로 변환)
+                    cols = st.columns(2)
                     
-                    df = pd.DataFrame(df_data)
-                    df.index = df.index + 1
-                    
-                    # 데이터프레임 UI 구성
-                    st.dataframe(
-                        df,
-                        column_config={
-                            "카카오맵 링크": st.column_config.LinkColumn("상세 보기 (지도 연결)"),
-                        },
-                        use_container_width=True,
-                        height=550
-                    )
+                    for i, p in enumerate(places):
+                        address = p.get('road_address_name') or p.get('address_name')
+                        phone = p.get('phone') or '전화번호 미등록'
+                        place_name = p.get('place_name')
+                        category_name = p.get('category_name', '').split('>')[-1].strip()
+                        place_url = p.get('place_url')
+                        
+                        # 카드를 좌/우 번갈아가며 렌더링
+                        with cols[i % 2]:
+                            st.markdown(f"""
+                            <div class="restaurant-card">
+                                <div class="card-title">{i+1}. {place_name}</div>
+                                <div class="card-category">{category_name}</div>
+                                <div class="card-text">📍 {address}</div>
+                                <div class="card-text">📞 {phone}</div>
+                                <a href="{place_url}" target="_blank" class="map-btn">🗺️ 카카오맵 상세 보기</a>
+                            </div>
+                            """, unsafe_allow_html=True)
                 else:
-                    st.warning(f"'{query}'에 대한 검색 결과가 없습니다.")
+                    st.warning(f"'{query}' 검색 결과가 없습니다.")
             else:
-                st.error("API 통신 에러가 발생했습니다. 잠시 후 다시 시도해 주세요.")
+                st.error("API 통신 에러가 발생했습니다.")
         except Exception as e:
-            st.error(f"서버 오류가 발생했습니다: {e}")
+            st.error(f"오류가 발생했습니다: {e}")
+else:
+    st.info("👈 좌측 메뉴에서 지역과 메뉴를 선택한 후 '탐색 시작' 버튼을 눌러주세요.")
