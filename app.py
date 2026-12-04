@@ -120,9 +120,8 @@ if search_clicked:
                 if places:
                     st.success(f"총 **{len(places)}개**의 실제 식당을 찾았습니다.")
                     
-                    # HTML 문자열을 활용한 자동 반응형 CSS Grid 렌더링
+                    # 마크다운 코드블록 깨짐 방지를 위해 줄바꿈과 들여쓰기를 완전히 제거한 한 줄 코드 사용
                     html_cards = '<div class="grid-container">'
-                    
                     for i, p in enumerate(places):
                         address = p.get('road_address_name') or p.get('address_name')
                         phone = p.get('phone') or '전화번호 미등록'
@@ -130,17 +129,7 @@ if search_clicked:
                         category_name = p.get('category_name', '').split('>')[-1].strip()
                         place_url = p.get('place_url')
                         
-                        html_cards += f"""
-                        <div class="restaurant-card">
-                            <div>
-                                <div class="card-title">{i+1}. {place_name}</div>
-                                <div class="card-category">{category_name}</div>
-                                <div class="card-text">📍 {address}</div>
-                                <div class="card-text">📞 {phone}</div>
-                            </div>
-                            <a href="{place_url}" target="_blank" class="map-btn">카카오맵 상세 보기</a>
-                        </div>
-                        """
+                        html_cards += f'<div class="restaurant-card"><div><div class="card-title">{i+1}. {place_name}</div><div class="card-category">{category_name}</div><div class="card-text">📍 {address}</div><div class="card-text">📞 {phone}</div></div><a href="{place_url}" target="_blank" class="map-btn">카카오맵 상세 보기</a></div>'
                     
                     html_cards += '</div>'
                     st.markdown(html_cards, unsafe_allow_html=True)
