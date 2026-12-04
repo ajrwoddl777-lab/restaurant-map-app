@@ -1,24 +1,35 @@
 import streamlit as st
 import requests
 
-# 1. 페이지 초기 설정 (넓은 화면, 사이드바 확장)
-st.set_page_config(page_title="전국 맛집 탐색기", page_icon="🍲", layout="wide", initial_sidebar_state="expanded")
+# 1. 페이지 초기 설정 (다크 테마 및 넓은 화면 모드)
+st.set_page_config(page_title="프리미엄 전국 맛집 검색기", page_icon="🍲", layout="wide", initial_sidebar_state="expanded")
 
-# 2. 프리미엄 다크 테마 커스텀 CSS (카드 디자인)
+# 2. CSS Grid 반응형 디자인 적용 (핵심: 기기 화면 폭을 감지하여 1단~3단 자동 변환)
 st.markdown("""
 <style>
-    /* 배경 및 기본 폰트 */
+    /* 전체 배경 */
     .stApp { background-color: #121212; color: #ffffff; }
+    
+    /* 스마트폰-태블릿-PC 자동 반응형 그리드 */
+    .grid-container {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 20px;
+        padding: 10px 0;
+    }
     
     /* 카드 디자인 */
     .restaurant-card {
         background-color: #1e1e1e;
         border: 1px solid #333;
         border-radius: 12px;
-        padding: 20px;
-        margin-bottom: 20px;
-        box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-        transition: transform 0.2s ease;
+        padding: 24px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+        transition: transform 0.2s ease, border-color 0.2s ease;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        height: 100%;
     }
     .restaurant-card:hover {
         transform: translateY(-5px);
@@ -26,23 +37,25 @@ st.markdown("""
     }
     
     /* 카드 내 텍스트 스타일 */
-    .card-title { font-size: 1.3rem; font-weight: 800; color: #ffb300; margin-bottom: 5px; }
-    .card-category { font-size: 0.85rem; color: #b0bec5; background-color: #263238; padding: 3px 8px; border-radius: 4px; display: inline-block; margin-bottom: 10px; }
-    .card-text { font-size: 0.95rem; color: #e0e0e0; margin: 4px 0; }
+    .card-title { font-size: 1.4rem; font-weight: 900; color: #ffca28; margin-bottom: 8px; line-height: 1.3; }
+    .card-category { font-size: 0.85rem; font-weight: bold; color: #ffffff; background-color: #d32f2f; padding: 4px 10px; border-radius: 6px; display: inline-block; margin-bottom: 15px; }
+    .card-text { font-size: 1rem; color: #e0e0e0; margin: 6px 0; line-height: 1.4; word-break: keep-all; }
     
     /* 지도 링크 버튼 */
     .map-btn {
         display: block;
         text-align: center;
-        background: linear-gradient(135deg, #d32f2f, #b71c1c);
+        background: #333333;
         color: white !important;
         text-decoration: none;
-        padding: 10px;
-        border-radius: 6px;
+        padding: 12px;
+        border-radius: 8px;
         font-weight: bold;
-        margin-top: 15px;
+        font-size: 1.05rem;
+        margin-top: 20px;
+        transition: background 0.3s;
     }
-    .map-btn:hover { background: #ff5252; }
+    .map-btn:hover { background: #d32f2f; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -50,7 +63,7 @@ st.markdown("""
 try:
     KAKAO_API_KEY = st.secrets["KAKAO_API_KEY"]
 except KeyError:
-    st.error("❗ Streamlit Secrets에 'KAKAO_API_KEY'가 없습니다.")
+    st.error("❗ Streamlit Secrets에 'KAKAO_API_KEY'가 설정되지 않았습니다.")
     st.stop()
 
 # 4. 행정구역 데이터
@@ -76,8 +89,8 @@ regions = {
 
 # 5. 좌측 사이드바 (제어부)
 with st.sidebar:
-    st.markdown("<h2 style='text-align: center; color: #d32f2f;'>🔍 맛집 탐색기</h2>", unsafe_allow_html=True)
-    st.write("카카오맵 실시간 데이터 연동")
+    st.markdown("<h2 style='text-align: center; color: #d32f2f;'>🔍 로컬 맛집 탐색기</h2>", unsafe_allow_html=True)
+    st.markdown("<p style='text-align: center; color: #888;'>카카오맵 API 실시간 연동</p>", unsafe_allow_html=True)
     st.write("---")
     
     selected_region = st.selectbox("📍 시/도 선택", list(regions.keys()))
@@ -85,12 +98,12 @@ with st.sidebar:
     category = st.selectbox("🍽️ 메뉴 선택", ["통합 Top15 (맛집 전체)", "순대국", "스파게티", "돈가스", "뷔페", "해장국", "고기집"])
     
     st.write("---")
-    search_clicked = st.button("탐색 시작 🚀", use_container_width=True)
+    search_clicked = st.button("탐색 시작 🚀", use_container_width=True, type="primary")
 
 # 6. 우측 메인 대시보드 (출력부)
-st.markdown("<h1 style='color: white;'>🍽️ 로컬 맛집 정밀 탐색 결과</h1>", unsafe_allow_html=True)
-
 if search_clicked:
+    st.markdown(f"<h2>🍽️ {selected_region} {selected_district} <span style='color:#d32f2f;'>{category.replace('통합 Top15 (맛집 전체)', '통합 맛집')}</span> 탐색 결과</h2>", unsafe_allow_html=True)
+    
     search_keyword = category if category != "통합 Top15 (맛집 전체)" else "맛집"
     query = f"{selected_region} {selected_district} {search_keyword}"
     
@@ -98,18 +111,17 @@ if search_clicked:
     headers = {"Authorization": f"KakaoAK {KAKAO_API_KEY}"}
     params = {"query": query, "size": 15, "sort": "accuracy"}
     
-    with st.spinner(f"'{query}' 실시간 팩트 데이터를 수집 중입니다..."):
+    with st.spinner(f"'{query}' 데이터를 수집 중입니다..."):
         try:
             response = requests.get(url, headers=headers, params=params)
             if response.status_code == 200:
                 places = response.json().get('documents', [])
                 
                 if places:
-                    st.success(f"📍 **{selected_region} {selected_district}**에서 총 **{len(places)}개**의 실제 식당을 찾았습니다.")
-                    st.write("")
+                    st.success(f"총 **{len(places)}개**의 실제 식당을 찾았습니다.")
                     
-                    # 태블릿에 맞춰 2열로 카드 배치 (스마트폰에서는 자동 1열로 변환)
-                    cols = st.columns(2)
+                    # HTML 문자열을 활용한 자동 반응형 CSS Grid 렌더링
+                    html_cards = '<div class="grid-container">'
                     
                     for i, p in enumerate(places):
                         address = p.get('road_address_name') or p.get('address_name')
@@ -118,17 +130,20 @@ if search_clicked:
                         category_name = p.get('category_name', '').split('>')[-1].strip()
                         place_url = p.get('place_url')
                         
-                        # 카드를 좌/우 번갈아가며 렌더링
-                        with cols[i % 2]:
-                            st.markdown(f"""
-                            <div class="restaurant-card">
+                        html_cards += f"""
+                        <div class="restaurant-card">
+                            <div>
                                 <div class="card-title">{i+1}. {place_name}</div>
                                 <div class="card-category">{category_name}</div>
                                 <div class="card-text">📍 {address}</div>
                                 <div class="card-text">📞 {phone}</div>
-                                <a href="{place_url}" target="_blank" class="map-btn">🗺️ 카카오맵 상세 보기</a>
                             </div>
-                            """, unsafe_allow_html=True)
+                            <a href="{place_url}" target="_blank" class="map-btn">카카오맵 상세 보기</a>
+                        </div>
+                        """
+                    
+                    html_cards += '</div>'
+                    st.markdown(html_cards, unsafe_allow_html=True)
                 else:
                     st.warning(f"'{query}' 검색 결과가 없습니다.")
             else:
@@ -136,4 +151,5 @@ if search_clicked:
         except Exception as e:
             st.error(f"오류가 발생했습니다: {e}")
 else:
-    st.info("👈 좌측 메뉴에서 지역과 메뉴를 선택한 후 '탐색 시작' 버튼을 눌러주세요.")
+    st.markdown("<h1>🍽️ 전국 맛집 정밀 탐색기</h1>", unsafe_allow_html=True)
+    st.info("👈 좌측 메뉴에서 지역과 카테고리를 선택한 후 '탐색 시작' 버튼을 눌러주세요.")
