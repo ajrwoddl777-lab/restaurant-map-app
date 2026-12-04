@@ -91,12 +91,10 @@ with st.sidebar:
 if search_clicked:
     st.markdown(f"<h2>🍽️ {selected_region} {selected_district} <span style='color:#d32f2f;'>탐색 결과</span></h2>", unsafe_allow_html=True)
     
-    # 스마트 우회 검색 로직 적용
     if filter_type == "기본 (메뉴 위주 정밀 검색)":
         search_keyword = category if category != "통합 Top15 (맛집 전체)" else "맛집"
         query = f"{selected_region} {selected_district} {search_keyword}"
     else:
-        # 프리미엄 필터 선택 시, 메뉴 조건을 무시하고 필터 키워드로만 100% 매칭 검색
         st.warning(f"💡 **[프리미엄 필터 가동]** 검색 결과 보장을 위해 지정하신 '{category}' 대신 지역 내 **{filter_type.split(' ')[1]}** 식당 전체를 탐색합니다.")
         
         if filter_type == "🏆 블루리본 / 미쉐린 인증":
@@ -110,7 +108,15 @@ if search_clicked:
             
     url = "https://dapi.kakao.com/v2/local/search/keyword.json"
     headers = {"Authorization": f"KakaoAK {KAKAO_API_KEY}"}
-    params = {"query": query, "size": 15, "sort": "accuracy"}
+    
+    # [핵심 보완] 카카오 API 검색 시 카테고리를 강제 지정 (카페 선택 시 CE7, 그 외 무조건 FD6(음식점)만 허용)
+    cat_code = "CE7" if category == "카페" else "FD6"
+    params = {
+        "query": query, 
+        "category_group_code": cat_code,  # 이 설정으로 학원, 병원 등이 100% 차단됩니다.
+        "size": 15, 
+        "sort": "accuracy"
+    }
     
     with st.spinner("데이터를 선별 중입니다..."):
         try:
