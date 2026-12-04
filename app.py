@@ -1,5 +1,6 @@
 import streamlit as st
 import requests
+import time
 
 # ==========================================
 # 1. 페이지 및 반응형 UI 초기 설정
@@ -50,74 +51,72 @@ except KeyError:
     st.stop()
 
 # ==========================================
-# 3. 전국 3단계 행정구역 실시간 로드 (캐싱 적용)
+# 3. 전국 3단계 행정구역 강력한 실시간 로드 (재시도 로직 추가)
 # ==========================================
 @st.cache_data(ttl=604800)  # 1주일(604800초) 동안 데이터 캐싱
 def load_korea_districts():
     hierarchy = {}
-    try:
-        # 대한민국 법정동 코드 오픈 API 실시간 호출
-        url = "https://grpc-proxy-server-mkvo6j4wsq-du.a.run.app/v1/regcodes?regcode_pattern=*&is_ignore_zero=true"
-        response = requests.get(url, timeout=5)
-        
-        if response.status_code == 200:
-            data = response.json()
-            for item in data.get('regcodes', []):
-                name = item.get('name', '')
-                parts = name.split()
-                if not parts: continue
-                
-                sido = parts[0]
-                sigungu, dong = None, None
-                
-                # 3단계 파싱 로직 (대도시 일반구 완벽 분리)
-                if len(parts) == 2:
-                    sigungu = parts[1]
-                elif len(parts) >= 3:
-                    # '성남시 분당구', '수원시 팔달구' 등 묶음 처리
-                    if parts[1].endswith('시') and parts[2].endswith('구'):
-                        sigungu = f"{parts[1]} {parts[2]}"
-                        if len(parts) > 3:
-                            dong = " ".join(parts[3:])
-                    else:
+    url = "https://grpc-proxy-server-mkvo6j4wsq-du.a.run.app/v1/regcodes?regcode_pattern=*&is_ignore_zero=true"
+    
+    # 서버 응답 지연에 대비한 3회 재시도 및 20초 대기 로직 적용
+    for attempt in range(3):
+        try:
+            response = requests.get(url, timeout=20)
+            if response.status_code == 200:
+                data = response.json()
+                for item in data.get('regcodes', []):
+                    name = item.get('name', '')
+                    parts = name.split()
+                    if not parts or len(parts) < 2: continue
+                    
+                    sido = parts[0]
+                    sigungu, dong = None, None
+                    
+                    # 3단계 파싱 로직 (대도시 일반구 완벽 분리)
+                    if len(parts) == 2:
                         sigungu = parts[1]
-                        dong = " ".join(parts[2:])
-                        
-                # 딕셔너리 구조에 데이터 적재
-                if sido not in hierarchy:
-                    hierarchy[sido] = {}
-                if sigungu:
-                    if sigungu not in hierarchy[sido]:
-                        hierarchy[sido][sigungu] = set()
-                    if dong:
-                        hierarchy[sido][sigungu].add(dong)
-                        
-            # Set을 정렬된 List로 변환
-            for sd, sgg_dict in hierarchy.items():
-                for sgg, d_set in sgg_dict.items():
-                    hierarchy[sd][sgg] = sorted(list(d_set))
+                    elif len(parts) >= 3:
+                        if parts[1].endswith('시') and parts[2].endswith('구'):
+                            sigungu = f"{parts[1]} {parts[2]}"
+                            if len(parts) > 3:
+                                dong = " ".join(parts[3:])
+                        else:
+                            sigungu = parts[1]
+                            dong = " ".join(parts[2:])
+                            
+                    # 딕셔너리 구조에 데이터 적재
+                    if sido not in hierarchy:
+                        hierarchy[sido] = {}
+                    if sigungu:
+                        if sigungu not in hierarchy[sido]:
+                            hierarchy[sido][sigungu] = set()
+                        if dong:
+                            hierarchy[sido][sigungu].add(dong)
+                            
+                # Set을 정렬된 List로 변환
+                for sd, sgg_dict in hierarchy.items():
+                    for sgg, d_set in sgg_dict.items():
+                        hierarchy[sd][sgg] = sorted(list(d_set))
+                
+                return hierarchy
+        except Exception:
+            time.sleep(1) # 실패 시 1초 대기 후 재시도
             
-            return hierarchy
-            
-    except Exception:
-        pass # API 호출 실패 시 아래 폴백 데이터로 자연스럽게 넘어감
-        
-    # 외부 통신 실패 시 작동하는 폴백(Fallback) 안전망 데이터
+    # 3번 모두 실패할 최악의 경우에만 작동하는 폴백
     return {
-        "서울특별시": {
-            "강남구": ["개포동", "논현동", "대치동", "도곡동", "삼성동", "세곡동", "수서동", "신사동", "압구정동", "역삼동", "일원동", "자곡동", "청담동"],
-            "서초구": ["반포동", "방배동", "서초동", "양재동", "잠원동"]
-        },
-        "경기도": {
-            "수원시 팔달구": ["교동", "남수동", "매교동", "매산로1가", "매산로2가", "매산로3가", "우만동", "인계동", "지동", "행궁동", "화서동"],
-            "성남시 분당구": ["구미동", "금곡동", "백현동", "삼평동", "서현동", "수내동", "야탑동", "이매동", "정자동", "판교동"]
-        },
-        "경상남도": {
-            "창원시 성산구": ["가음정동", "반송동", "사파동", "상남동", "성주동", "용지동", "웅남동", "중앙동"]
+        "서버 통신 지연": {
+            "새로고침을": ["눌러주세요"]
         }
     }
 
-regions_data = load_korea_districts()
+# 첫 접속 시 3,500개 데이터를 가져오는 동안 표시될 안내 문구
+with st.spinner("🚀 대한민국 전체 읍·면·동 행정구역 데이터를 100% 로딩 중입니다. (최초 1회만 약 3~5초 소요)"):
+    regions_data = load_korea_districts()
+
+# 만약 통신 지연이 떴다면 앱 작동을 멈추고 새로고침 유도
+if "서버 통신 지연" in regions_data:
+    st.error("❗ 공공데이터 서버가 혼잡하여 지역 정보를 가져오지 못했습니다. 키보드 [F5]나 새로고침 버튼을 눌러주세요.")
+    st.stop()
 
 # ==========================================
 # 4. 좌측 사이드바 (3단계 제어부)
@@ -137,7 +136,7 @@ with st.sidebar:
     
     # 3단계: 읍/면/동
     dong_list = regions_data.get(selected_sido, {}).get(selected_sigungu, [])
-    dong_options = ["전체"] + dong_list  # '전체' 옵션을 최상단에 추가
+    dong_options = ["전체"] + dong_list
     selected_dong = st.selectbox("🏘️ 3단계: 읍/면/동", dong_options)
     
     # 4단계: 카테고리 필터
@@ -150,12 +149,10 @@ with st.sidebar:
 # 5. 우측 메인 대시보드 (출력부)
 # ==========================================
 if search_clicked:
-    # 검색 타이틀 렌더링
     location_title = f"{selected_sido} {selected_sigungu} {selected_dong if selected_dong != '전체' else ''}".strip()
     display_category = category.replace('통합 (맛집 전체)', '통합 맛집')
     st.markdown(f"<h2>🍽️ {location_title} <span style='color:#d32f2f;'>{display_category}</span> 탐색 결과</h2>", unsafe_allow_html=True)
     
-    # 검색어(Query) 정밀 조합 로직
     search_keyword = category if category != "통합 (맛집 전체)" else "맛집"
     
     if selected_dong == "전체":
@@ -165,11 +162,9 @@ if search_clicked:
         
     query = query.strip()
     
-    # 카카오 로컬 API 통신
     url = "https://dapi.kakao.com/v2/local/search/keyword.json"
     headers = {"Authorization": f"KakaoAK {KAKAO_API_KEY}"}
     
-    # 학원/병원 등 오탐지 원천 차단 (음식점 FD6 / 카페 CE7 강제 지정)
     cat_code = "CE7" if category == "카페" else "FD6"
     params = {"query": query, "category_group_code": cat_code, "size": 15, "sort": "accuracy"}
     
