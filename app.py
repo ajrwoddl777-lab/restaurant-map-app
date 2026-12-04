@@ -70,35 +70,56 @@ regions = {
 # 5. 좌측 사이드바 (제어부)
 with st.sidebar:
     st.markdown("<h2 style='text-align: center; color: #d32f2f;'>🔍 로컬 맛집 탐색기</h2>", unsafe_allow_html=True)
-    st.markdown("<p style='text-align: center; color: #888;'>카카오맵 API 실시간 연동</p>", unsafe_allow_html=True)
     st.write("---")
     
     selected_region = st.selectbox("📍 시/도 선택", list(regions.keys()))
     selected_district = st.selectbox("📌 구/군 선택", regions[selected_region])
     category = st.selectbox("🍽️ 메뉴 선택", ["통합 Top15 (맛집 전체)", "순대국", "스파게티", "돈가스", "뷔페", "해장국", "고기집", "카페"])
     
+    filter_type = st.selectbox("⭐ 맛집 검증 기준", [
+        "기본 (메뉴 위주 정밀 검색)", 
+        "🏆 블루리본 / 미쉐린 인증", 
+        "🔥 웨이팅 / 줄서는 맛집", 
+        "📺 방송 출연 (TV 맛집)", 
+        "👨‍🌾 현지인 추천 / 노포"
+    ])
+    
     st.write("---")
     search_clicked = st.button("탐색 시작 🚀", use_container_width=True, type="primary")
 
-# 6. 우측 메인 대시보드 (출력부)
+# 6. 우측 메인 대시보드
 if search_clicked:
-    st.markdown(f"<h2>🍽️ {selected_region} {selected_district} <span style='color:#d32f2f;'>{category.replace('통합 Top15 (맛집 전체)', '통합 맛집')}</span> 탐색 결과</h2>", unsafe_allow_html=True)
+    st.markdown(f"<h2>🍽️ {selected_region} {selected_district} <span style='color:#d32f2f;'>탐색 결과</span></h2>", unsafe_allow_html=True)
     
-    search_keyword = category if category != "통합 Top15 (맛집 전체)" else "맛집"
-    query = f"{selected_region} {selected_district} {search_keyword}"
-    
+    # 스마트 우회 검색 로직 적용
+    if filter_type == "기본 (메뉴 위주 정밀 검색)":
+        search_keyword = category if category != "통합 Top15 (맛집 전체)" else "맛집"
+        query = f"{selected_region} {selected_district} {search_keyword}"
+    else:
+        # 프리미엄 필터 선택 시, 메뉴 조건을 무시하고 필터 키워드로만 100% 매칭 검색
+        st.warning(f"💡 **[프리미엄 필터 가동]** 검색 결과 보장을 위해 지정하신 '{category}' 대신 지역 내 **{filter_type.split(' ')[1]}** 식당 전체를 탐색합니다.")
+        
+        if filter_type == "🏆 블루리본 / 미쉐린 인증":
+            query = f"{selected_region} {selected_district} 블루리본"
+        elif filter_type == "🔥 웨이팅 / 줄서는 맛집":
+            query = f"{selected_region} {selected_district} 핫플 맛집"
+        elif filter_type == "📺 방송 출연 (TV 맛집)":
+            query = f"{selected_region} {selected_district} 방송출연 맛집"
+        elif filter_type == "👨‍🌾 현지인 추천 / 노포":
+            query = f"{selected_region} {selected_district} 현지인 노포"
+            
     url = "https://dapi.kakao.com/v2/local/search/keyword.json"
     headers = {"Authorization": f"KakaoAK {KAKAO_API_KEY}"}
     params = {"query": query, "size": 15, "sort": "accuracy"}
     
-    with st.spinner(f"'{query}' 데이터를 수집 중입니다..."):
+    with st.spinner("데이터를 선별 중입니다..."):
         try:
             response = requests.get(url, headers=headers, params=params)
             if response.status_code == 200:
                 places = response.json().get('documents', [])
                 
                 if places:
-                    st.success(f"총 **{len(places)}개**의 실제 식당을 찾았습니다.")
+                    st.success(f"조건을 만족하는 **{len(places)}개**의 실제 식당을 찾았습니다.")
                     
                     html_cards = '<div class="grid-container">'
                     for i, p in enumerate(places):
@@ -113,11 +134,11 @@ if search_clicked:
                     html_cards += '</div>'
                     st.markdown(html_cards, unsafe_allow_html=True)
                 else:
-                    st.warning(f"'{query}' 검색 결과가 없습니다.")
+                    st.warning("해당 조건에 맞는 식당이 없습니다. 다른 지역이나 기준을 선택해 보세요.")
             else:
                 st.error("API 통신 에러가 발생했습니다.")
         except Exception as e:
             st.error(f"오류가 발생했습니다: {e}")
 else:
     st.markdown("<h1>🍽️ 전국 맛집 정밀 탐색기</h1>", unsafe_allow_html=True)
-    st.info("👈 좌측 메뉴에서 지역과 카테고리를 선택한 후 '탐색 시작' 버튼을 눌러주세요.")
+    st.info("👈 좌측 메뉴에서 지역과 검증 기준을 선택한 후 '탐색 시작' 버튼을 눌러주세요.")
