@@ -172,8 +172,8 @@ st.markdown("""
         color: #1E3A8A !important;
         border: 1.5px solid #1E3A8A !important;
         border-radius: 8px !important;
-        padding: 8px 12px !important;
-        font-size: 0.94rem !important;
+        padding: 9px 12px !important;
+        font-size: 0.95rem !important;
         font-weight: 800 !important;
     }
     div.stButton > button[kind="secondary"] p {
@@ -183,7 +183,7 @@ st.markdown("""
         background-color: #DBEAFE !important;
     }
 
-    /* 스마트폰-태블릿-PC 자동 반응형 카드 그리드 */
+    /* 스마트폰-태블릿-PC 자동 반응형 카드 그리드 (탭 1 전용) */
     .grid-container {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
@@ -348,6 +348,8 @@ REQUIRED_COLS = ["시도", "시군구", "읍면동", "식당명", "주력메뉴"
 
 if "search_trigger_count" not in st.session_state:
     st.session_state.search_trigger_count = 0
+if "close_sidebar_count" not in st.session_state:
+    st.session_state.close_sidebar_count = 0
 if "live_search_executed" not in st.session_state:
     st.session_state.live_search_executed = False
 if "live_params" not in st.session_state:
@@ -671,7 +673,6 @@ def search_kakao_nearby_gps(lat: float, lng: float, radius: int, cat_filter: str
                     seen_ids.add(doc_id)
                     combined.append(doc)
 
-    # 거리(m) 기준 오름차순 정렬
     combined.sort(key=lambda item: int(item.get("distance") or 99999))
     return combined
 
@@ -726,7 +727,7 @@ with st.spinner("🚀 데이터베이스를 준비 중입니다..."):
     verified_df, is_sample_db = load_verified_restaurants()
 
 # ==========================================
-# 9. 좌측 사이드바 (탭 2 실시간 탐색 컨트롤 & 모바일 자동 닫힘)
+# 9. 좌측 사이드바 (탭 2 실시간 탐색 컨트롤 & 하단 닫기 버튼)
 # ==========================================
 with st.sidebar:
     st.markdown("<h3 style='text-align:center; color:#1E3A8A; font-weight:900; margin-bottom:4px;'>🔍 전국 3단계 탐색 설정</h3>", unsafe_allow_html=True)
@@ -759,12 +760,16 @@ with st.sidebar:
         st.session_state.pending_register = None
         st.session_state.search_trigger_count += 1
 
-# 모바일/태블릿 사이드바 자동 닫힘 JavaScript 트리거
+    # 탐색 시작 버튼 바로 아래 사이드바 닫기 버튼
+    if st.button("✖️ 탐색창 닫기", use_container_width=True, type="secondary"):
+        st.session_state.close_sidebar_count += 1
+
+# 모바일/태블릿 사이드바 자동 닫힘 JavaScript (탐색 시작 시 실행)
 if st.session_state.search_trigger_count > 0:
     components.html(
         f"""
         <script>
-            // trigger_id: {st.session_state.search_trigger_count}
+            // auto_close_trigger: {st.session_state.search_trigger_count}
             setTimeout(function() {{
                 const doc = window.parent.document;
                 const isMobileOrTablet = window.parent.innerWidth <= 1024;
@@ -785,6 +790,35 @@ if st.session_state.search_trigger_count > 0:
                     }}
                 }}
             }}, 120);
+        </script>
+        """,
+        height=0,
+        width=0
+    )
+
+# 수동 '✖️ 탐색창 닫기' 버튼 클릭 시 기기 크기와 무관하게 즉시 닫힘 실행
+if st.session_state.close_sidebar_count > 0:
+    components.html(
+        f"""
+        <script>
+            // manual_close_trigger: {st.session_state.close_sidebar_count}
+            setTimeout(function() {{
+                const doc = window.parent.document;
+                const closeSelectors = [
+                    '[data-testid="stSidebarCollapseButton"] button',
+                    'button[kind="headerNoPadding"]',
+                    '[data-testid="baseButton-headerNoPadding"]',
+                    'section[data-testid="stSidebar"] button[aria-label*="Close"]',
+                    'section[data-testid="stSidebar"] button[aria-label*="접기"]'
+                ];
+                for (const sel of closeSelectors) {{
+                    const btn = doc.querySelector(sel);
+                    if (btn) {{
+                        btn.click();
+                        break;
+                    }}
+                }}
+            }}, 80);
         </script>
         """,
         height=0,
@@ -817,7 +851,7 @@ with tab1:
             unsafe_allow_html=True
         )
 
-    # [핵심 신규 기능] GPS 현재 위치 기반 현장 원터치 맛집 등록
+    # GPS 현재 위치 기반 현장 원터치 맛집 등록
     with st.expander("📡 현재 위치(GPS) 주변 식당 찾아서 바로 맛집 등록하기", expanded=st.session_state.gps_active):
         g_col1, g_col2, g_col3 = st.columns([1, 1, 1.2])
         with g_col1:
@@ -839,7 +873,6 @@ with tab1:
                 lat = loc_data["coords"]["latitude"]
                 lng = loc_data["coords"]["longitude"]
 
-                # GPS 등록 확인 폼이 열려 있는 경우
                 if st.session_state.gps_pending_register:
                     greg = st.session_state.gps_pending_register
                     st.markdown(
@@ -894,49 +927,55 @@ with tab1:
                         f"</div>",
                         unsafe_allow_html=True
                     )
-                    g_cols = st.columns(2)
-                    for idx, p in enumerate(nearby_places):
-                        p_name = p.get("place_name", "상호명 없음")
-                        road_addr = p.get("road_address_name") or ""
-                        jibun_addr = p.get("address_name") or ""
-                        disp_addr = road_addr if road_addr else jibun_addr
-                        phone = p.get("phone") or ""
-                        dist_m = p.get("distance") or ""
-                        cat_short = p.get("category_name", "").split(">")[-1].strip() or "음식점"
-                        p_url = p.get("place_url", "")
+                    # 행 단위 2열 묶음: 태블릿 2열 유지 + 핸드폰 1→2→3→4→5 순차 정렬 보장
+                    for row_start in range(0, len(nearby_places), 2):
+                        g_cols = st.columns(2)
+                        for col_offset in range(2):
+                            idx = row_start + col_offset
+                            if idx >= len(nearby_places):
+                                break
+                            p = nearby_places[idx]
+                            p_name = p.get("place_name", "상호명 없음")
+                            road_addr = p.get("road_address_name") or ""
+                            jibun_addr = p.get("address_name") or ""
+                            disp_addr = road_addr if road_addr else jibun_addr
+                            phone = p.get("phone") or ""
+                            dist_m = p.get("distance") or ""
+                            cat_short = p.get("category_name", "").split(">")[-1].strip() or "음식점"
+                            p_url = p.get("place_url", "")
 
-                        parsed_sido, parsed_sigungu, parsed_dong = parse_kakao_address_parts(road_addr, jibun_addr)
-                        region_search = f"{parsed_sigungu}".strip()
+                            parsed_sido, parsed_sigungu, parsed_dong = parse_kakao_address_parts(road_addr, jibun_addr)
+                            region_search = f"{parsed_sigungu}".strip()
 
-                        with g_cols[idx % 2]:
-                            st.markdown(
-                                build_card_html(
-                                    idx=idx + 1,
-                                    name=p_name,
-                                    badge_text=cat_short,
-                                    address=disp_addr,
-                                    phone=phone if phone else "전화번호 미등록",
-                                    region_for_search=region_search,
-                                    kakao_url=p_url,
-                                    verify_reason="",
-                                    distance_m=dist_m
-                                ),
-                                unsafe_allow_html=True
-                            )
-                            if st.button(f"⭐ '{p_name}' ({dist_m}m) 바로 등록", key=f"gps_reg_{idx}_{p.get('id')}", use_container_width=True):
-                                st.session_state.gps_pending_register = {
-                                    "시도": parsed_sido,
-                                    "시군구": parsed_sigungu,
-                                    "읍면동": parsed_dong,
-                                    "식당명": p_name,
-                                    "주력메뉴": cat_short,
-                                    "도로명주소": disp_addr,
-                                    "전화번호": phone,
-                                    "검증근거": "",
-                                    "카카오맵링크": p_url
-                                }
-                                st.rerun()
-                            st.write("")
+                            with g_cols[col_offset]:
+                                st.markdown(
+                                    build_card_html(
+                                        idx=idx + 1,
+                                        name=p_name,
+                                        badge_text=cat_short,
+                                        address=disp_addr,
+                                        phone=phone if phone else "전화번호 미등록",
+                                        region_for_search=region_search,
+                                        kakao_url=p_url,
+                                        verify_reason="",
+                                        distance_m=dist_m
+                                    ),
+                                    unsafe_allow_html=True
+                                )
+                                if st.button(f"⭐ '{p_name}' ({dist_m}m) 바로 등록", key=f"gps_reg_{idx}_{p.get('id')}", use_container_width=True):
+                                    st.session_state.gps_pending_register = {
+                                        "시도": parsed_sido,
+                                        "시군구": parsed_sigungu,
+                                        "읍면동": parsed_dong,
+                                        "식당명": p_name,
+                                        "주력메뉴": cat_short,
+                                        "도로명주소": disp_addr,
+                                        "전화번호": phone,
+                                        "검증근거": "",
+                                        "카카오맵링크": p_url
+                                    }
+                                    st.rerun()
+                                st.write("")
                 else:
                     st.warning(f"현재 위치 반경 {selected_radius}m 내에 조건에 맞는 식당이 없습니다. 반경을 '300m 이내'로 넓혀서 다시 시도해 보세요.")
             else:
@@ -1142,49 +1181,55 @@ with tab2:
                             unsafe_allow_html=True
                         )
 
-                        cols = st.columns(2)
-                        for i, p in enumerate(places):
-                            address = p.get("road_address_name") or p.get("address_name") or "주소 정보 없음"
-                            phone = p.get("phone") or ""
-                            place_name = p.get("place_name", "상호명 없음")
-                            category_name = p.get("category_name", "").split(">")[-1].strip() or "음식점"
-                            place_url = p.get("place_url", "")
+                        # 행 단위 2열 묶음: 태블릿 2열 유지 + 핸드폰 1→2→3→4→5 순차 정렬 보장
+                        for row_start in range(0, len(places), 2):
+                            cols = st.columns(2)
+                            for col_offset in range(2):
+                                i = row_start + col_offset
+                                if i >= len(places):
+                                    break
+                                p = places[i]
+                                address = p.get("road_address_name") or p.get("address_name") or "주소 정보 없음"
+                                phone = p.get("phone") or ""
+                                place_name = p.get("place_name", "상호명 없음")
+                                category_name = p.get("category_name", "").split(">")[-1].strip() or "음식점"
+                                place_url = p.get("place_url", "")
 
-                            extracted_dong = p_dong if p_dong != "전체" else ""
-                            if not extracted_dong:
-                                jibun_parts = p.get("address_name", "").split()
-                                for part in jibun_parts:
-                                    if part.endswith(("동", "읍", "면", "가")):
-                                        extracted_dong = part
-                                        break
+                                extracted_dong = p_dong if p_dong != "전체" else ""
+                                if not extracted_dong:
+                                    jibun_parts = p.get("address_name", "").split()
+                                    for part in jibun_parts:
+                                        if part.endswith(("동", "읍", "면", "가")):
+                                            extracted_dong = part
+                                            break
 
-                            with cols[i % 2]:
-                                card_html = build_card_html(
-                                    idx=i + 1,
-                                    name=place_name,
-                                    badge_text=category_name,
-                                    address=address,
-                                    phone=phone if phone else "전화번호 미등록",
-                                    region_for_search=p_sigungu,
-                                    kakao_url=place_url,
-                                    verify_reason=""
-                                )
-                                st.markdown(card_html, unsafe_allow_html=True)
+                                with cols[col_offset]:
+                                    card_html = build_card_html(
+                                        idx=i + 1,
+                                        name=place_name,
+                                        badge_text=category_name,
+                                        address=address,
+                                        phone=phone if phone else "전화번호 미등록",
+                                        region_for_search=p_sigungu,
+                                        kakao_url=place_url,
+                                        verify_reason=""
+                                    )
+                                    st.markdown(card_html, unsafe_allow_html=True)
 
-                                if st.button(f"⭐ '{place_name}' 내 맛집 DB에 추가", key=f"add_btn_{i}_{place_name}", use_container_width=True):
-                                    st.session_state.pending_register = {
-                                        "시도": p_sido,
-                                        "시군구": p_sigungu,
-                                        "읍면동": extracted_dong,
-                                        "식당명": place_name,
-                                        "주력메뉴": category_name,
-                                        "도로명주소": address,
-                                        "전화번호": phone,
-                                        "검증근거": "",
-                                        "카카오맵링크": place_url
-                                    }
-                                    st.rerun()
-                                st.write("")
+                                    if st.button(f"⭐ '{place_name}' 내 맛집 DB에 추가", key=f"add_btn_{i}_{place_name}", use_container_width=True):
+                                        st.session_state.pending_register = {
+                                            "시도": p_sido,
+                                            "시군구": p_sigungu,
+                                            "읍면동": extracted_dong,
+                                            "식당명": place_name,
+                                            "주력메뉴": category_name,
+                                            "도로명주소": address,
+                                            "전화번호": phone,
+                                            "검증근거": "",
+                                            "카카오맵링크": place_url
+                                        }
+                                        st.rerun()
+                                    st.write("")
                     else:
                         st.markdown(
                             f"<div style='background-color:#FFF7ED; border:1px solid #FDBA74; color:#9A3412; "
@@ -1204,7 +1249,7 @@ with tab2:
             "👈 좌측 탐색 메뉴(모바일은 왼쪽 상단 <b>&gt;</b> 화살표 터치)에서<br>"
             "<b>1단계 시·도 ➔ 2단계 시·군·구 ➔ 3단계 읍·면·동 ➔ 메뉴 및 검색 모드</b>를 선택한 뒤 "
             "<span style='color:#EA580C; font-weight:800;'>[탐색 시작 🚀]</span> 버튼을 눌러주세요.<br>"
-            "<span style='font-size:0.92rem; color:#6B7280;'>※ 모바일/태블릿에서는 탐색 시작 버튼을 누르면 탐색창이 자동으로 닫힙니다.</span>"
+            "<span style='font-size:0.92rem; color:#6B7280;'>※ 모바일/태블릿에서는 탐색 시작 버튼을 누르거나 하단의 [✖️ 탐색창 닫기]를 누르면 탐색창이 즉시 닫힙니다.</span>"
             "</div>",
             unsafe_allow_html=True
         )
