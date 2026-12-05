@@ -22,66 +22,34 @@ st.set_page_config(
 )
 
 # ==========================================
-# 2. 밝은 라이트 테마 고정 & 가독성 강화 좌우 슬라이드 + 창 밀림(빈칸) 차단 CSS
+# 2. 밝은 라이트 테마 고정 & 모바일 UX 최적화 CSS
 # ==========================================
 st.markdown("""
 <style>
-    /* [1] 최상위 뷰포트 및 메인 영역: 창 전체가 옆으로 밀려 빈칸이 생기는 현상 원천 차단 */
-    html, body {
+    /* 최상위 앱 배경 및 기본 글자색 강제 고정 (OS 다크모드 충돌 원천 차단) */
+    html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"], [data-testid="stSidebar"] {
         background-color: #F4F6F9 !important;
         color: #111827 !important;
-        overflow-x: hidden !important;
-        max-width: 100vw !important;
-        width: 100vw !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        overscroll-behavior-x: none !important;
     }
 
-    .stApp,
-    [data-testid="stAppViewContainer"],
-    [data-testid="stAppViewBlockContainer"],
-    [data-testid="stMain"],
-    section.main,
-    .main .block-container {
-        background-color: #F4F6F9 !important;
-        color: #111827 !important;
+    /* 전체 화면 및 사이드바 바깥쪽 가로 밀림(빈 여백 노출) 원천 차단 */
+    html, body, .stApp, [data-testid="stAppViewContainer"],
+    section[data-testid="stSidebar"], [data-testid="stSidebar"] > div:first-child,
+    [data-testid="stSidebarUserContent"] {
         overflow-x: hidden !important;
         max-width: 100% !important;
-        box-sizing: border-box !important;
         overscroll-behavior-x: none !important;
     }
 
-    [data-testid="stHeader"] {
-        background-color: #F4F6F9 !important;
-        color: #111827 !important;
-        max-width: 100vw !important;
-        overflow-x: hidden !important;
-    }
-
-    /* [2] 탐색설정(사이드바) 컨테이너: 창 자체가 옆으로 밀려 빈칸이 드러나는 현상만 잠금 */
-    [data-testid="stSidebar"],
-    section[data-testid="stSidebar"] {
-        background-color: #FFFFFF !important;
-        color: #111827 !important;
-        overflow-x: hidden !important;
-        overscroll-behavior-x: none !important;
-    }
-    [data-testid="stSidebar"] > div:first-child,
-    [data-testid="stSidebarContent"],
-    [data-testid="stSidebarUserContent"] {
+    /* 사이드바 배경 구분 */
+    [data-testid="stSidebar"] > div:first-child {
         background-color: #FFFFFF !important;
         border-right: 1px solid #E2E8F0 !important;
-        overflow-x: hidden !important;
-        max-width: 100% !important;
-        box-sizing: border-box !important;
-        overscroll-behavior-x: none !important;
     }
 
     /* 모든 일반 텍스트, 라벨, 마크다운 글자색 짙은 차콜 고정 */
     p, span, label, div, h1, h2, h3, h4, li {
         color: #111827;
-        box-sizing: border-box;
     }
 
     /* 모바일/태블릿 가상 키보드 팝업 원천 차단 (선택창 전용) */
@@ -95,7 +63,6 @@ st.markdown("""
         border: 1px solid #CBD5E1 !important;
         color: #111827 !important;
         border-radius: 8px !important;
-        max-width: 100% !important;
     }
     div[data-baseweb="select"] span, div[data-baseweb="select"] div {
         color: #111827 !important;
@@ -118,7 +85,6 @@ st.markdown("""
         background-color: #FFFFFF !important;
         border: 1px solid #CBD5E1 !important;
         border-radius: 8px !important;
-        max-width: 100% !important;
     }
     div[data-baseweb="input"] input {
         color: #111827 !important;
@@ -130,8 +96,6 @@ st.markdown("""
         background-color: #FFFFFF !important;
         border: 1px solid #CBD5E1 !important;
         border-radius: 10px !important;
-        max-width: 100% !important;
-        overflow-x: hidden !important;
     }
     [data-testid="stExpander"] summary {
         background-color: #EFF6FF !important;
@@ -142,92 +106,59 @@ st.markdown("""
         font-weight: 800 !important;
     }
 
-    /* [3] 라디오 버튼 그룹: 가독성 보강 좌우 슬라이드 + 끝단에서 부모 창 밀림 차단 */
+    /* 라디오 버튼 그룹: 좌우 가로 스크롤 유지 + 마지막 항목 끝에서 사이드바 밀림 차단 */
     div[role="radiogroup"] {
         display: flex !important;
         flex-direction: row !important;
         flex-wrap: nowrap !important;
         overflow-x: auto !important;
         overflow-y: hidden !important;
-        -webkit-overflow-scrolling: touch !important;
         overscroll-behavior-x: contain !important;
-        touch-action: pan-x pan-y !important;
+        touch-action: pan-x !important;
         width: 100% !important;
         max-width: 100% !important;
-        gap: 8px !important;
-        background-color: #F1F5F9 !important;
-        border-radius: 10px !important;
-        padding: 10px 8px !important;
+        box-sizing: border-box !important;
+        gap: 6px !important;
+        background-color: #F8FAFC !important;
+        border-radius: 8px;
+        padding: 6px;
         border: 1px solid #CBD5E1 !important;
     }
     div[role="radiogroup"] label {
         flex: 0 0 auto !important;
-        width: auto !important;
-        min-height: 42px !important;
-        display: inline-flex !important;
-        align-items: center !important;
-        padding: 10px 16px !important;
-        margin: 0 !important;
-        border-radius: 22px !important;
-        background-color: #FFFFFF !important;
-        border: 1.5px solid #CBD5E1 !important;
-        color: #111827 !important;
-        font-size: 1.0rem !important;
-        font-weight: 700 !important;
-        line-height: 1.3 !important;
         white-space: nowrap !important;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+        padding: 9px 12px !important;
+        margin: 0 !important;
+        border-radius: 6px !important;
+        background-color: #FFFFFF !important;
+        border: 1px solid #E2E8F0 !important;
+        color: #111827 !important;
+        font-size: 0.96rem !important;
+        font-weight: 600 !important;
         transition: all 0.15s ease;
         cursor: pointer;
     }
     div[role="radiogroup"] label p {
         color: #111827 !important;
-        font-size: 1.0rem !important;
-        font-weight: 700 !important;
-        line-height: 1.3 !important;
-        margin: 0 !important;
         white-space: nowrap !important;
     }
-    div[role="radiogroup"] label:hover,
-    div[role="radiogroup"] label:has(input:checked) {
-        background-color: #1E3A8A !important;
+    div[role="radiogroup"] label:hover {
+        background-color: #EFF6FF !important;
         border-color: #1E3A8A !important;
     }
-    div[role="radiogroup"] label:has(input:checked) p,
-    div[role="radiogroup"] label:has(input:checked) span {
-        color: #FFFFFF !important;
-        font-weight: 800 !important;
-    }
 
-    /* 태블릿/PC(768px 이상)에서는 라디오 항목을 여러 줄로 한눈에 펼쳐 표시 */
-    @media (min-width: 768px) {
-        div[role="radiogroup"] {
-            flex-wrap: wrap !important;
-            max-height: 200px !important;
-            overflow-y: auto !important;
-            overflow-x: hidden !important;
-            overscroll-behavior-y: contain !important;
-        }
-    }
-
-    /* 상단 2개 탭(Tabs) 디자인 (가로 넘침 방지) */
-    div[data-baseweb="tab-list"] {
-        max-width: 100% !important;
-        overflow-x: hidden !important;
-        flex-wrap: wrap !important;
-        gap: 6px !important;
-    }
+    /* 상단 2개 탭(Tabs) 디자인 */
     button[data-baseweb="tab"] {
         background-color: #FFFFFF !important;
         border: 1px solid #E2E8F0 !important;
         border-radius: 10px 10px 0 0 !important;
-        padding: 10px 14px !important;
-        margin-right: 0 !important;
+        padding: 12px 18px !important;
+        margin-right: 6px !important;
         font-weight: 800 !important;
     }
     button[data-baseweb="tab"] p {
         color: #374151 !important;
-        font-size: 0.98rem !important;
+        font-size: 1.02rem !important;
     }
     button[data-baseweb="tab"][aria-selected="true"] {
         background-color: #1E3A8A !important;
@@ -274,11 +205,9 @@ st.markdown("""
     /* 스마트폰-태블릿-PC 자동 반응형 카드 그리드 (탭 1 전용) */
     .grid-container {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-        gap: 16px;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 18px;
         padding: 10px 0 24px 0;
-        width: 100%;
-        max-width: 100%;
     }
 
     /* 식당 카드 디자인 (순백색 카드 + 테두리 + 그림자) */
@@ -286,16 +215,13 @@ st.markdown("""
         background-color: #FFFFFF !important;
         border: 1px solid #E2E8F0 !important;
         border-radius: 14px;
-        padding: 18px;
+        padding: 20px;
         box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
         transition: transform 0.2s ease, border-color 0.2s ease;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
         height: 100%;
-        width: 100%;
-        max-width: 100%;
-        overflow-x: hidden;
     }
     .restaurant-card:hover {
         transform: translateY(-3px);
@@ -303,7 +229,7 @@ st.markdown("""
     }
 
     .card-title {
-        font-size: 1.24rem;
+        font-size: 1.26rem;
         font-weight: 900;
         color: #1E3A8A !important;
         line-height: 1.35;
@@ -358,12 +284,10 @@ st.markdown("""
         display: flex;
         flex-direction: column;
         gap: 8px;
-        width: 100%;
     }
     .btn-row {
         display: flex;
-        gap: 6px;
-        width: 100%;
+        gap: 8px;
     }
     .btn-phone {
         display: block;
@@ -386,12 +310,11 @@ st.markdown("""
         background-color: #FEE500 !important;
         color: #191919 !important;
         text-decoration: none !important;
-        padding: 9px 4px;
+        padding: 9px 6px;
         border-radius: 8px;
         font-weight: 800;
-        font-size: 0.85rem;
+        font-size: 0.88rem;
         border: 1px solid #EAB308 !important;
-        white-space: nowrap;
     }
     .btn-naver {
         flex: 1;
@@ -399,12 +322,11 @@ st.markdown("""
         background-color: #03C75A !important;
         color: #FFFFFF !important;
         text-decoration: none !important;
-        padding: 9px 4px;
+        padding: 9px 6px;
         border-radius: 8px;
         font-weight: 800;
-        font-size: 0.85rem;
+        font-size: 0.88rem;
         border: 1px solid #02B150 !important;
-        white-space: nowrap;
     }
     .btn-blog {
         flex: 1;
@@ -412,19 +334,18 @@ st.markdown("""
         background-color: #EA580C !important;
         color: #FFFFFF !important;
         text-decoration: none !important;
-        padding: 9px 4px;
+        padding: 9px 6px;
         border-radius: 8px;
         font-weight: 800;
-        font-size: 0.85rem;
-        white-space: nowrap;
+        font-size: 0.88rem;
     }
     .btn-kakao:hover, .btn-naver:hover, .btn-blog:hover {
         filter: brightness(0.95);
     }
 
-    /* 스크롤바 라이트 테마 (가로 슬라이드 막대 깔끔하게 표시) */
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #E2E8F0; border-radius: 4px; }
+    /* 스크롤바 라이트 테마 */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #F1F5F9; border-radius: 4px; }
     ::-webkit-scrollbar-thumb { background: #94A3B8; border-radius: 4px; }
     ::-webkit-scrollbar-thumb:hover { background: #64748B; }
 </style>
@@ -829,7 +750,7 @@ with st.spinner("🚀 데이터베이스를 준비 중입니다..."):
 # ==========================================
 with st.sidebar:
     st.markdown("<h3 style='text-align:center; color:#1E3A8A; font-weight:900; margin-bottom:4px;'>🔍 전국 3단계 탐색 설정</h3>", unsafe_allow_html=True)
-    st.markdown("<p style='text-align:center; color:#374151; font-size:0.86rem; margin-bottom:10px;'>좌우로 밀어서 시·도 / 시·군·구 / 읍·면·동 선택</p>", unsafe_allow_html=True)
+    st.markdown("<p style='text-align:center; color:#374151; font-size:0.88rem; margin-bottom:12px;'>탭 2(실시간 탐색기) 지역·메뉴 선택</p>", unsafe_allow_html=True)
 
     sido_list = sorted(list(regions_data.keys()))
     default_sido_idx = sido_list.index("서울특별시") if "서울특별시" in sido_list else 0
@@ -1025,6 +946,7 @@ with tab1:
                         f"</div>",
                         unsafe_allow_html=True
                     )
+                    # 행 단위 2열 묶음: 태블릿 2열 유지 + 핸드폰 1→2→3→4→5 순차 정렬 보장
                     for row_start in range(0, len(nearby_places), 2):
                         g_cols = st.columns(2)
                         for col_offset in range(2):
@@ -1278,6 +1200,7 @@ with tab2:
                             unsafe_allow_html=True
                         )
 
+                        # 행 단위 2열 묶음: 태블릿 2열 유지 + 핸드폰 1→2→3→4→5 순차 정렬 보장
                         for row_start in range(0, len(places), 2):
                             cols = st.columns(2)
                             for col_offset in range(2):
