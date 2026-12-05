@@ -106,7 +106,7 @@ st.markdown("""
         font-weight: 800 !important;
     }
 
-    /* 라디오 버튼 그룹: 5줄 가로 스크롤 그리드 -> 한 화면에 여러 항목 동시 표시 + 끝단 밀림 차단 */
+    /* 라디오 버튼 그룹: 5줄 가로 스크롤 + 박스 안쪽에서도 사이드바 상하 스크롤 허용 */
     div[role="radiogroup"] {
         display: grid !important;
         grid-template-rows: repeat(5, minmax(38px, auto)) !important;
@@ -115,7 +115,8 @@ st.markdown("""
         overflow-x: auto !important;
         overflow-y: hidden !important;
         overscroll-behavior-x: contain !important;
-        touch-action: pan-x !important;
+        overscroll-behavior-y: auto !important;
+        touch-action: pan-x pan-y !important;
         width: 100% !important;
         max-width: 100% !important;
         min-height: 230px !important;
@@ -143,6 +144,7 @@ st.markdown("""
         cursor: pointer;
         height: 38px !important;
         box-sizing: border-box !important;
+        touch-action: pan-x pan-y !important;
     }
     div[role="radiogroup"] label p {
         color: #111827 !important;
