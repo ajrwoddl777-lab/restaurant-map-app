@@ -106,41 +106,48 @@ st.markdown("""
         font-weight: 800 !important;
     }
 
-    /* 라디오 버튼 그룹: 좌우 가로 스크롤 유지 + 마지막 항목 끝에서 사이드바 밀림 차단 */
+    /* 라디오 버튼 그룹: 5줄 가로 스크롤 그리드 -> 한 화면에 여러 항목 동시 표시 + 끝단 밀림 차단 */
     div[role="radiogroup"] {
-        display: flex !important;
-        flex-direction: row !important;
-        flex-wrap: nowrap !important;
+        display: grid !important;
+        grid-template-rows: repeat(5, minmax(38px, auto)) !important;
+        grid-auto-flow: column !important;
+        grid-auto-columns: max-content !important;
         overflow-x: auto !important;
         overflow-y: hidden !important;
         overscroll-behavior-x: contain !important;
         touch-action: pan-x !important;
         width: 100% !important;
         max-width: 100% !important;
+        min-height: 230px !important;
         box-sizing: border-box !important;
         gap: 6px !important;
         background-color: #F8FAFC !important;
         border-radius: 8px;
-        padding: 6px;
+        padding: 8px !important;
         border: 1px solid #CBD5E1 !important;
+        align-items: center !important;
     }
     div[role="radiogroup"] label {
-        flex: 0 0 auto !important;
+        display: flex !important;
+        align-items: center !important;
         white-space: nowrap !important;
-        padding: 9px 12px !important;
+        padding: 7px 11px !important;
         margin: 0 !important;
         border-radius: 6px !important;
         background-color: #FFFFFF !important;
         border: 1px solid #E2E8F0 !important;
         color: #111827 !important;
-        font-size: 0.96rem !important;
+        font-size: 0.92rem !important;
         font-weight: 600 !important;
         transition: all 0.15s ease;
         cursor: pointer;
+        height: 38px !important;
+        box-sizing: border-box !important;
     }
     div[role="radiogroup"] label p {
         color: #111827 !important;
         white-space: nowrap !important;
+        margin: 0 !important;
     }
     div[role="radiogroup"] label:hover {
         background-color: #EFF6FF !important;
