@@ -22,11 +22,11 @@ st.set_page_config(
 )
 
 # ==========================================
-# 2. 밝은 라이트 테마 고정 & 가로 밀림 방지(세로 스크롤 전용) CSS
+# 2. 밝은 라이트 테마 고정 & 라디오 가로 슬라이드 + 창 밀림(빈칸) 차단 CSS
 # ==========================================
 st.markdown("""
 <style>
-    /* [핵심 수정 1] 최상위 뷰포트 및 메인 영역 좌우 가로 밀림 원천 차단 */
+    /* [1] 최상위 뷰포트 및 메인 영역: 창 전체가 옆으로 밀려 빈칸이 생기는 현상만 차단 */
     html, body {
         background-color: #F4F6F9 !important;
         color: #111827 !important;
@@ -36,7 +36,6 @@ st.markdown("""
         margin: 0 !important;
         padding: 0 !important;
         overscroll-behavior-x: none !important;
-        touch-action: pan-y !important;
     }
 
     .stApp,
@@ -51,7 +50,6 @@ st.markdown("""
         max-width: 100% !important;
         box-sizing: border-box !important;
         overscroll-behavior-x: none !important;
-        touch-action: pan-y !important;
     }
 
     [data-testid="stHeader"] {
@@ -61,14 +59,13 @@ st.markdown("""
         overflow-x: hidden !important;
     }
 
-    /* [핵심 수정 2] 탐색설정(사이드바) 내부 좌우 밀림 및 빈 여백 노출 완전 잠금 */
+    /* [2] 탐색설정(사이드바) 컨테이너: 창 자체가 옆으로 밀리는 바운스만 잠금 */
     [data-testid="stSidebar"],
     section[data-testid="stSidebar"] {
         background-color: #FFFFFF !important;
         color: #111827 !important;
         overflow-x: hidden !important;
         overscroll-behavior-x: none !important;
-        touch-action: pan-y !important;
     }
     [data-testid="stSidebar"] > div:first-child,
     [data-testid="stSidebarContent"],
@@ -79,7 +76,6 @@ st.markdown("""
         max-width: 100% !important;
         box-sizing: border-box !important;
         overscroll-behavior-x: none !important;
-        touch-action: pan-y !important;
     }
 
     /* 모든 일반 텍스트, 라벨, 마크다운 글자색 짙은 차콜 고정 */
@@ -146,43 +142,61 @@ st.markdown("""
         font-weight: 800 !important;
     }
 
-    /* 라디오 버튼 그룹: 가상 키보드 차단 & 세로 스크롤 전용 고정 */
+    /* [3] 라디오 버튼 그룹: 내부 가로 슬라이드(끝까지 스크롤) 허용 + 끝에서 부모 창 밀림 차단 */
     div[role="radiogroup"] {
-        display: flex;
-        flex-direction: column;
-        max-height: 210px;
-        overflow-y: auto !important;
-        overflow-x: hidden !important;
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        -webkit-overflow-scrolling: touch !important;
+        overscroll-behavior-x: contain !important;
+        touch-action: pan-x pan-y !important;
         width: 100% !important;
         max-width: 100% !important;
+        gap: 6px !important;
         background-color: #F8FAFC !important;
         border-radius: 8px;
-        padding: 6px;
+        padding: 8px 6px !important;
         border: 1px solid #CBD5E1 !important;
-        touch-action: pan-y !important;
     }
     div[role="radiogroup"] label {
-        padding: 9px 12px !important;
-        margin: 2px 0 !important;
-        border-radius: 6px !important;
+        flex: 0 0 auto !important;
+        width: auto !important;
+        padding: 8px 13px !important;
+        margin: 0 !important;
+        border-radius: 20px !important;
         background-color: #FFFFFF !important;
-        border: 1px solid #E2E8F0 !important;
+        border: 1px solid #CBD5E1 !important;
         color: #111827 !important;
-        font-size: 0.96rem !important;
-        font-weight: 600 !important;
-        width: 100% !important;
-        max-width: 100% !important;
+        font-size: 0.94rem !important;
+        font-weight: 700 !important;
+        white-space: nowrap !important;
         transition: all 0.15s ease;
         cursor: pointer;
     }
     div[role="radiogroup"] label p {
         color: #111827 !important;
-        white-space: normal !important;
-        word-break: keep-all !important;
+        white-space: nowrap !important;
     }
-    div[role="radiogroup"] label:hover {
+    div[role="radiogroup"] label:hover,
+    div[role="radiogroup"] label:has(input:checked) {
         background-color: #EFF6FF !important;
         border-color: #1E3A8A !important;
+    }
+    div[role="radiogroup"] label:has(input:checked) p {
+        color: #1E3A8A !important;
+        font-weight: 800 !important;
+    }
+
+    /* 태블릿/PC(768px 이상)에서는 라디오 항목을 여러 줄로 한눈에 펼쳐 표시 */
+    @media (min-width: 768px) {
+        div[role="radiogroup"] {
+            flex-wrap: wrap !important;
+            max-height: 190px !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+        }
     }
 
     /* 상단 2개 탭(Tabs) 디자인 (가로 넘침 방지) */
@@ -397,8 +411,8 @@ st.markdown("""
         filter: brightness(0.95);
     }
 
-    /* 스크롤바 라이트 테마 */
-    ::-webkit-scrollbar { width: 7px; height: 0px; }
+    /* 스크롤바 라이트 테마 (가로 슬라이드 막대 얇게 표시) */
+    ::-webkit-scrollbar { width: 6px; height: 5px; }
     ::-webkit-scrollbar-track { background: #F1F5F9; border-radius: 4px; }
     ::-webkit-scrollbar-thumb { background: #94A3B8; border-radius: 4px; }
     ::-webkit-scrollbar-thumb:hover { background: #64748B; }
@@ -804,7 +818,7 @@ with st.spinner("🚀 데이터베이스를 준비 중입니다..."):
 # ==========================================
 with st.sidebar:
     st.markdown("<h3 style='text-align:center; color:#1E3A8A; font-weight:900; margin-bottom:4px;'>🔍 전국 3단계 탐색 설정</h3>", unsafe_allow_html=True)
-    st.markdown("<p style='text-align:center; color:#374151; font-size:0.88rem; margin-bottom:12px;'>탭 2(실시간 탐색기) 지역·메뉴 선택</p>", unsafe_allow_html=True)
+    st.markdown("<p style='text-align:center; color:#374151; font-size:0.85rem; margin-bottom:10px;'>좌우로 밀어서 시·도 / 시·군·구 / 읍·면·동 선택</p>", unsafe_allow_html=True)
 
     sido_list = sorted(list(regions_data.keys()))
     default_sido_idx = sido_list.index("서울특별시") if "서울특별시" in sido_list else 0
@@ -1000,7 +1014,6 @@ with tab1:
                         f"</div>",
                         unsafe_allow_html=True
                     )
-                    # 행 단위 2열 묶음: 태블릿 2열 유지 + 핸드폰 1→2→3→4→5 순차 정렬 보장
                     for row_start in range(0, len(nearby_places), 2):
                         g_cols = st.columns(2)
                         for col_offset in range(2):
@@ -1254,7 +1267,6 @@ with tab2:
                             unsafe_allow_html=True
                         )
 
-                        # 행 단위 2열 묶음: 태블릿 2열 유지 + 핸드폰 1→2→3→4→5 순차 정렬 보장
                         for row_start in range(0, len(places), 2):
                             cols = st.columns(2)
                             for col_offset in range(2):
