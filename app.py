@@ -22,11 +22,11 @@ st.set_page_config(
 )
 
 # ==========================================
-# 2. 밝은 라이트 테마 고정 & 라디오 가로 슬라이드 + 창 밀림(빈칸) 차단 CSS
+# 2. 밝은 라이트 테마 고정 & 세로 리스트 복원 + 좌우 창 밀림(빈칸) 차단 CSS
 # ==========================================
 st.markdown("""
 <style>
-    /* [1] 최상위 뷰포트 및 메인 영역: 창 전체가 옆으로 밀려 빈칸이 생기는 현상만 차단 */
+    /* [1] 최상위 뷰포트 및 메인 영역: 좌우 밀림(빈칸 노출)만 엄격히 차단 */
     html, body {
         background-color: #F4F6F9 !important;
         color: #111827 !important;
@@ -59,7 +59,7 @@ st.markdown("""
         overflow-x: hidden !important;
     }
 
-    /* [2] 탐색설정(사이드바) 컨테이너: 창 자체가 옆으로 밀리는 바운스만 잠금 */
+    /* [2] 탐색설정(사이드바) 컨테이너: 가로 밀림/바운스만 잠그고 세로 스크롤 유지 */
     [data-testid="stSidebar"],
     section[data-testid="stSidebar"] {
         background-color: #FFFFFF !important;
@@ -142,42 +142,42 @@ st.markdown("""
         font-weight: 800 !important;
     }
 
-    /* [3] 라디오 버튼 그룹: 내부 가로 슬라이드(끝까지 스크롤) 허용 + 끝에서 부모 창 밀림 차단 */
+    /* [3] 라디오 버튼 그룹: 기존 세로 리스트 UI 복원 + 상하 스크롤 전용(가로 밀림 차단) */
     div[role="radiogroup"] {
         display: flex !important;
-        flex-direction: row !important;
+        flex-direction: column !important;
         flex-wrap: nowrap !important;
-        overflow-x: auto !important;
-        overflow-y: hidden !important;
+        max-height: 210px !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
         -webkit-overflow-scrolling: touch !important;
-        overscroll-behavior-x: contain !important;
-        touch-action: pan-x pan-y !important;
+        overscroll-behavior-x: none !important;
+        touch-action: pan-y !important;
         width: 100% !important;
         max-width: 100% !important;
-        gap: 6px !important;
         background-color: #F8FAFC !important;
         border-radius: 8px;
-        padding: 8px 6px !important;
+        padding: 6px !important;
         border: 1px solid #CBD5E1 !important;
     }
     div[role="radiogroup"] label {
-        flex: 0 0 auto !important;
-        width: auto !important;
-        padding: 8px 13px !important;
-        margin: 0 !important;
-        border-radius: 20px !important;
+        padding: 9px 12px !important;
+        margin: 2px 0 !important;
+        border-radius: 6px !important;
         background-color: #FFFFFF !important;
-        border: 1px solid #CBD5E1 !important;
+        border: 1px solid #E2E8F0 !important;
         color: #111827 !important;
-        font-size: 0.94rem !important;
-        font-weight: 700 !important;
-        white-space: nowrap !important;
+        font-size: 0.96rem !important;
+        font-weight: 600 !important;
+        width: 100% !important;
+        max-width: 100% !important;
         transition: all 0.15s ease;
         cursor: pointer;
     }
     div[role="radiogroup"] label p {
         color: #111827 !important;
-        white-space: nowrap !important;
+        white-space: normal !important;
+        word-break: keep-all !important;
     }
     div[role="radiogroup"] label:hover,
     div[role="radiogroup"] label:has(input:checked) {
@@ -187,16 +187,6 @@ st.markdown("""
     div[role="radiogroup"] label:has(input:checked) p {
         color: #1E3A8A !important;
         font-weight: 800 !important;
-    }
-
-    /* 태블릿/PC(768px 이상)에서는 라디오 항목을 여러 줄로 한눈에 펼쳐 표시 */
-    @media (min-width: 768px) {
-        div[role="radiogroup"] {
-            flex-wrap: wrap !important;
-            max-height: 190px !important;
-            overflow-y: auto !important;
-            overflow-x: hidden !important;
-        }
     }
 
     /* 상단 2개 탭(Tabs) 디자인 (가로 넘침 방지) */
@@ -411,8 +401,8 @@ st.markdown("""
         filter: brightness(0.95);
     }
 
-    /* 스크롤바 라이트 테마 (가로 슬라이드 막대 얇게 표시) */
-    ::-webkit-scrollbar { width: 6px; height: 5px; }
+    /* 스크롤바 라이트 테마 */
+    ::-webkit-scrollbar { width: 7px; height: 0px; }
     ::-webkit-scrollbar-track { background: #F1F5F9; border-radius: 4px; }
     ::-webkit-scrollbar-thumb { background: #94A3B8; border-radius: 4px; }
     ::-webkit-scrollbar-thumb:hover { background: #64748B; }
@@ -818,7 +808,7 @@ with st.spinner("🚀 데이터베이스를 준비 중입니다..."):
 # ==========================================
 with st.sidebar:
     st.markdown("<h3 style='text-align:center; color:#1E3A8A; font-weight:900; margin-bottom:4px;'>🔍 전국 3단계 탐색 설정</h3>", unsafe_allow_html=True)
-    st.markdown("<p style='text-align:center; color:#374151; font-size:0.85rem; margin-bottom:10px;'>좌우로 밀어서 시·도 / 시·군·구 / 읍·면·동 선택</p>", unsafe_allow_html=True)
+    st.markdown("<p style='text-align:center; color:#374151; font-size:0.88rem; margin-bottom:12px;'>탭 2(실시간 탐색기) 지역·메뉴 선택</p>", unsafe_allow_html=True)
 
     sido_list = sorted(list(regions_data.keys()))
     default_sido_idx = sido_list.index("서울특별시") if "서울특별시" in sido_list else 0
