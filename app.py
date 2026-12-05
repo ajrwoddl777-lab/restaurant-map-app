@@ -1,5 +1,6 @@
 import streamlit as st
 import streamlit.components.v1 as components
+from streamlit_js_eval import get_geolocation
 import requests
 import json
 import os
@@ -227,6 +228,18 @@ st.markdown("""
         display: inline-block;
         margin-bottom: 12px;
     }
+    .card-dist-badge {
+        font-size: 0.82rem;
+        font-weight: 800;
+        color: #1E3A8A !important;
+        background-color: #EFF6FF !important;
+        border: 1px solid #93C5FD !important;
+        padding: 4px 10px;
+        border-radius: 6px;
+        display: inline-block;
+        margin-bottom: 12px;
+        margin-left: 6px;
+    }
     .card-text {
         font-size: 0.95rem;
         color: #374151 !important;
@@ -347,9 +360,65 @@ if "live_params" not in st.session_state:
     }
 if "pending_register" not in st.session_state:
     st.session_state.pending_register = None
+if "gps_active" not in st.session_state:
+    st.session_state.gps_active = False
+if "gps_pending_register" not in st.session_state:
+    st.session_state.gps_pending_register = None
 
 # ==========================================
-# 4. 외부 통신 0% 보장형 전국 3단계 행정구역 로더
+# 4. 주소 행정구역 정규화 유틸리티 (GPS 결과 매칭용)
+# ==========================================
+SIDO_NORMALIZE_MAP = {
+    "서울": "서울특별시",
+    "부산": "부산광역시",
+    "대구": "대구광역시",
+    "인천": "인천광역시",
+    "광주": "광주광역시",
+    "대전": "대전광역시",
+    "울산": "울산광역시",
+    "세종": "세종특별자치시",
+    "세종특별자치시": "세종특별자치시",
+    "경기": "경기도",
+    "강원": "강원특별자치도",
+    "강원도": "강원특별자치도",
+    "충북": "충청북도",
+    "충남": "충청남도",
+    "전북": "전북특별자치도",
+    "전라북도": "전북특별자치도",
+    "전남": "전라남도",
+    "경북": "경상북도",
+    "경남": "경상남도",
+    "제주": "제주특별자치도",
+    "제주도": "제주특별자치도"
+}
+
+def parse_kakao_address_parts(road_addr: str, jibun_addr: str):
+    """카카오 API 주소 문자열에서 (시도, 시군구, 읍면동)을 정확히 추출·정규화합니다."""
+    base = jibun_addr.strip() if jibun_addr.strip() else road_addr.strip()
+    parts = base.split()
+    sido, sigungu, dong = "", "", ""
+
+    if len(parts) >= 1:
+        raw_sido = parts[0]
+        sido = SIDO_NORMALIZE_MAP.get(raw_sido, raw_sido)
+
+    if len(parts) >= 2:
+        if sido == "세종특별자치시":
+            sigungu = "세종시"
+            dong = parts[1] if parts[1].endswith(("동", "읍", "면")) else ""
+        elif len(parts) >= 3 and parts[1].endswith("시") and parts[2].endswith("구"):
+            sigungu = f"{parts[1]} {parts[2]}"
+            if len(parts) >= 4 and parts[3].endswith(("동", "읍", "면", "가")):
+                dong = parts[3]
+        else:
+            sigungu = parts[1]
+            if len(parts) >= 3 and parts[2].endswith(("동", "읍", "면", "가")):
+                dong = parts[2]
+
+    return sido, sigungu, dong
+
+# ==========================================
+# 5. 외부 통신 0% 보장형 전국 3단계 행정구역 로더
 # ==========================================
 @st.cache_data(ttl=None)
 def load_korea_districts():
@@ -430,7 +499,7 @@ def load_korea_districts():
     }
 
 # ==========================================
-# 5. 나만의 정밀 검증 맛집 CSV 로더 & GitHub 자동 저장 함수
+# 6. 나만의 정밀 검증 맛집 CSV 로더 & GitHub 자동 저장 함수
 # ==========================================
 def get_sample_dataframe():
     sample_data = [
@@ -460,7 +529,6 @@ def get_sample_dataframe():
     return pd.DataFrame(sample_data, columns=REQUIRED_COLS)
 
 def load_verified_restaurants():
-    # 1) GitHub API를 통한 최신 CSV 우선 조회 (토큰이 있을 때 실시간 동기화 보장)
     if GITHUB_TOKEN:
         try:
             api_url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{CSV_FILE_PATH}"
@@ -481,7 +549,6 @@ def load_verified_restaurants():
         except Exception:
             pass
 
-    # 2) 로컬 파일 조회 (Streamlit Cloud 배포 내장 파일)
     if os.path.exists(CSV_FILE_PATH):
         for enc in ["utf-8-sig", "utf-8", "cp949"]:
             try:
@@ -522,7 +589,6 @@ def append_restaurant_to_github(new_row_dict: dict):
         elif res.status_code != 404:
             return False, f"GitHub 조회 오류 (상태코드: {res.status_code})"
 
-        # 중복 등록 체크 (식당명 + 도로명주소 기준)
         new_name = new_row_dict.get("식당명", "").strip()
         new_addr = new_row_dict.get("도로명주소", "").strip()
         for r in existing_rows:
@@ -532,10 +598,8 @@ def append_restaurant_to_github(new_row_dict: dict):
         clean_new_row = {col: str(new_row_dict.get(col, "")).strip() for col in REQUIRED_COLS}
         existing_rows.append(clean_new_row)
 
-        # CSV 직렬화 (모든 필드 큰따옴표 감싸기)
         output = io.StringIO()
         writer = csv.writer(output, quoting=csv.QUOTE_NONNUMERIC)
-        # 헤더는 따옴표 없이 표준 형태로 작성
         output.write(",".join(REQUIRED_COLS) + "\n")
         for r in existing_rows:
             writer.writerow([r[col] for col in REQUIRED_COLS])
@@ -552,7 +616,6 @@ def append_restaurant_to_github(new_row_dict: dict):
 
         put_res = requests.put(api_url, headers=headers, json=payload, timeout=10)
         if put_res.status_code in (200, 201):
-            # 로컬 캐시 파일도 즉시 동기화
             try:
                 with open(CSV_FILE_PATH, "wb") as f:
                     f.write(updated_csv_bytes)
@@ -565,7 +628,7 @@ def append_restaurant_to_github(new_row_dict: dict):
         return False, f"저장 중 오류가 발생했습니다: {e}"
 
 # ==========================================
-# 6. 카카오 로컬 API 캐싱 호출 함수
+# 7. 카카오 로컬 API 호출 함수 (키워드 검색 & GPS 반경 검색)
 # ==========================================
 @st.cache_data(ttl=3600, show_spinner=False)
 def search_kakao_places(query: str, cat_code: str, api_key: str):
@@ -582,10 +645,40 @@ def search_kakao_places(query: str, cat_code: str, api_key: str):
         return True, response.json().get("documents", [])
     return False, []
 
+@st.cache_data(ttl=300, show_spinner=False)
+def search_kakao_nearby_gps(lat: float, lng: float, radius: int, cat_filter: str, api_key: str):
+    """현재 GPS 좌표(lat, lng) 반경 내 음식점/카페를 거리순(distance)으로 조회합니다."""
+    url = "https://dapi.kakao.com/v2/local/search/category.json"
+    headers = {"Authorization": f"KakaoAK {api_key}"}
+    codes = ["FD6", "CE7"] if cat_filter == "음식점 + 카페 전체" else (["CE7"] if cat_filter == "카페만" else ["FD6"])
+
+    combined = []
+    seen_ids = set()
+    for code in codes:
+        params = {
+            "category_group_code": code,
+            "x": str(lng),
+            "y": str(lat),
+            "radius": radius,
+            "size": 15,
+            "sort": "distance"
+        }
+        res = requests.get(url, headers=headers, params=params, timeout=10)
+        if res.status_code == 200:
+            for doc in res.json().get("documents", []):
+                doc_id = doc.get("id")
+                if doc_id not in seen_ids:
+                    seen_ids.add(doc_id)
+                    combined.append(doc)
+
+    # 거리(m) 기준 오름차순 정렬
+    combined.sort(key=lambda item: int(item.get("distance") or 99999))
+    return combined
+
 # ==========================================
-# 7. 공통 식당 카드 HTML 생성 함수
+# 8. 공통 식당 카드 HTML 생성 함수
 # ==========================================
-def build_card_html(idx, name, badge_text, address, phone, region_for_search, kakao_url="", verify_reason=""):
+def build_card_html(idx, name, badge_text, address, phone, region_for_search, kakao_url="", verify_reason="", distance_m=""):
     safe_name = str(name).strip()
     safe_badge = str(badge_text).strip() or "음식점"
     safe_addr = str(address).strip() or "주소 정보 없음"
@@ -605,13 +698,14 @@ def build_card_html(idx, name, badge_text, address, phone, region_for_search, ka
     else:
         phone_btn_html = ""
 
+    dist_html = f'<span class="card-dist-badge">📏 내 위치에서 {distance_m}m</span>' if str(distance_m).strip() else ""
     verify_html = f'<div class="verify-box">🏅 <b>검증 포인트:</b> {verify_reason}</div>' if str(verify_reason).strip() else ""
 
     return (
         f'<div class="restaurant-card">'
         f'  <div>'
         f'    <div class="card-title">{idx}. {safe_name}</div>'
-        f'    <div class="card-badge">{safe_badge}</div>'
+        f'    <div><span class="card-badge">{safe_badge}</span>{dist_html}</div>'
         f'    <div class="card-text">📍 {safe_addr}</div>'
         f'    {verify_html}'
         f'  </div>'
@@ -632,7 +726,7 @@ with st.spinner("🚀 데이터베이스를 준비 중입니다..."):
     verified_df, is_sample_db = load_verified_restaurants()
 
 # ==========================================
-# 8. 좌측 사이드바 (탭 2 실시간 탐색 컨트롤 & 모바일 자동 닫힘)
+# 9. 좌측 사이드바 (탭 2 실시간 탐색 컨트롤 & 모바일 자동 닫힘)
 # ==========================================
 with st.sidebar:
     st.markdown("<h3 style='text-align:center; color:#1E3A8A; font-weight:900; margin-bottom:4px;'>🔍 전국 3단계 탐색 설정</h3>", unsafe_allow_html=True)
@@ -698,7 +792,7 @@ if st.session_state.search_trigger_count > 0:
     )
 
 # ==========================================
-# 9. 메인 화면 헤더 및 상단 2개 탭(Tab) 하이브리드 구조
+# 10. 메인 화면 헤더 및 상단 2개 탭(Tab) 하이브리드 구조
 # ==========================================
 st.markdown(
     "<h2 style='color:#1E3A8A; font-weight:900; margin-bottom:10px;'>🍲 하이브리드 전국 맛집 탐색기</h2>",
@@ -711,7 +805,7 @@ tab1, tab2 = st.tabs([
 ])
 
 # ------------------------------------------
-# [탭 1] 나만의 정밀 검증 맛집 (핵심 DB + 직접 등록 폼)
+# [탭 1] 나만의 정밀 검증 맛집 (GPS 현장 원터치 등록 + 직접 등록 + DB 조회)
 # ------------------------------------------
 with tab1:
     if not GITHUB_TOKEN:
@@ -723,8 +817,133 @@ with tab1:
             unsafe_allow_html=True
         )
 
-    # 직접 새 맛집 추가 접이식 입력 폼
-    with st.expander("➕ 새 검증 맛집 직접 등록하기 (내 DB에 영구 저장)", expanded=False):
+    # [핵심 신규 기능] GPS 현재 위치 기반 현장 원터치 맛집 등록
+    with st.expander("📡 현재 위치(GPS) 주변 식당 찾아서 바로 맛집 등록하기", expanded=st.session_state.gps_active):
+        g_col1, g_col2, g_col3 = st.columns([1, 1, 1.2])
+        with g_col1:
+            gps_radius_label = st.selectbox("탐색 반경", ["100m 이내 (바로 옆)", "50m 이내 (초근접)", "300m 이내 (도보 5분)"], key="gps_rad")
+            radius_map = {"50m 이내 (초근접)": 50, "100m 이내 (바로 옆)": 100, "300m 이내 (도보 5분)": 300}
+            selected_radius = radius_map[gps_radius_label]
+        with g_col2:
+            gps_cat_filter = st.selectbox("업종 선택", ["음식점 + 카페 전체", "음식점만", "카페만"], key="gps_cat")
+        with g_col3:
+            gps_name_filter = st.text_input("식당명 좁히기 (선택)", placeholder="예: 순대국, 김밥 (비우면 전체)", key="gps_kw")
+
+        if st.button("📍 내 현재 GPS 위치로 주변 식당 불러오기", use_container_width=True, type="primary", key="btn_fetch_gps"):
+            st.session_state.gps_active = True
+            st.session_state.gps_pending_register = None
+
+        if st.session_state.gps_active:
+            loc_data = get_geolocation(component_key="user_gps_locator")
+            if loc_data and isinstance(loc_data, dict) and "coords" in loc_data:
+                lat = loc_data["coords"]["latitude"]
+                lng = loc_data["coords"]["longitude"]
+
+                # GPS 등록 확인 폼이 열려 있는 경우
+                if st.session_state.gps_pending_register:
+                    greg = st.session_state.gps_pending_register
+                    st.markdown(
+                        f"<div style='background-color:#EFF6FF; border:2px solid #1E3A8A; padding:14px; border-radius:10px; margin:10px 0;'>"
+                        f"<h4 style='color:#1E3A8A; margin:0 0 4px 0;'>⭐ '{greg['식당명']}' 현장 등록 확인</h4>"
+                        f"<p style='color:#374151; font-size:0.9rem; margin:0;'>"
+                        f"지역: <b>{greg['시도']} {greg['시군구']} {greg['읍면동']}</b> | 주소: {greg['도로명주소']}"
+                        f"</p></div>",
+                        unsafe_allow_html=True
+                    )
+                    with st.form("gps_confirm_form"):
+                        gc1, gc2 = st.columns([1, 2])
+                        with gc1:
+                            g_menu = st.text_input("주력메뉴", value=greg["주력메뉴"])
+                        with gc2:
+                            g_reason = st.text_input("한 줄 검증 메모", placeholder="예: 우연히 들렀는데 국물 진하고 사장님 친절함")
+
+                        gb1, gb2 = st.columns(2)
+                        with gb1:
+                            g_save = st.form_submit_button("💾 내 검증 맛집 DB에 즉시 저장", use_container_width=True, type="primary")
+                        with gb2:
+                            g_cancel = st.form_submit_button("취소", use_container_width=True)
+
+                        if g_save:
+                            greg["주력메뉴"] = g_menu
+                            greg["검증근거"] = g_reason if g_reason.strip() else "현장 방문 후 GPS 위치 기반 직접 등록"
+                            ok, msg = append_restaurant_to_github(greg)
+                            if ok:
+                                st.session_state.gps_pending_register = None
+                                st.session_state.gps_active = False
+                                st.success(msg)
+                                st.rerun()
+                            else:
+                                st.error(msg)
+                        if g_cancel:
+                            st.session_state.gps_pending_register = None
+                            st.rerun()
+
+                nearby_places = search_kakao_nearby_gps(lat, lng, selected_radius, gps_cat_filter, KAKAO_API_KEY)
+                if gps_name_filter.strip():
+                    f_kw = gps_name_filter.strip().lower()
+                    nearby_places = [
+                        p for p in nearby_places
+                        if f_kw in p.get("place_name", "").lower() or f_kw in p.get("category_name", "").lower()
+                    ]
+
+                if nearby_places:
+                    st.markdown(
+                        f"<div style='background-color:#EFF6FF; border:1px solid #BFDBFE; color:#1E3A8A; "
+                        f"padding:10px 14px; border-radius:8px; font-weight:800; margin:10px 0;'>"
+                        f"📡 현재 위치 반경 <b>{selected_radius}m</b> 내 식당 <b>{len(nearby_places)}곳</b>을 거리순으로 찾았습니다."
+                        f"</div>",
+                        unsafe_allow_html=True
+                    )
+                    g_cols = st.columns(2)
+                    for idx, p in enumerate(nearby_places):
+                        p_name = p.get("place_name", "상호명 없음")
+                        road_addr = p.get("road_address_name") or ""
+                        jibun_addr = p.get("address_name") or ""
+                        disp_addr = road_addr if road_addr else jibun_addr
+                        phone = p.get("phone") or ""
+                        dist_m = p.get("distance") or ""
+                        cat_short = p.get("category_name", "").split(">")[-1].strip() or "음식점"
+                        p_url = p.get("place_url", "")
+
+                        parsed_sido, parsed_sigungu, parsed_dong = parse_kakao_address_parts(road_addr, jibun_addr)
+                        region_search = f"{parsed_sigungu}".strip()
+
+                        with g_cols[idx % 2]:
+                            st.markdown(
+                                build_card_html(
+                                    idx=idx + 1,
+                                    name=p_name,
+                                    badge_text=cat_short,
+                                    address=disp_addr,
+                                    phone=phone if phone else "전화번호 미등록",
+                                    region_for_search=region_search,
+                                    kakao_url=p_url,
+                                    verify_reason="",
+                                    distance_m=dist_m
+                                ),
+                                unsafe_allow_html=True
+                            )
+                            if st.button(f"⭐ '{p_name}' ({dist_m}m) 바로 등록", key=f"gps_reg_{idx}_{p.get('id')}", use_container_width=True):
+                                st.session_state.gps_pending_register = {
+                                    "시도": parsed_sido,
+                                    "시군구": parsed_sigungu,
+                                    "읍면동": parsed_dong,
+                                    "식당명": p_name,
+                                    "주력메뉴": cat_short,
+                                    "도로명주소": disp_addr,
+                                    "전화번호": phone,
+                                    "검증근거": "",
+                                    "카카오맵링크": p_url
+                                }
+                                st.rerun()
+                            st.write("")
+                else:
+                    st.warning(f"현재 위치 반경 {selected_radius}m 내에 조건에 맞는 식당이 없습니다. 반경을 '300m 이내'로 넓혀서 다시 시도해 보세요.")
+            else:
+                st.info("📡 스마트폰/태블릿 브라우저 상단에 뜨는 **'위치 권한 허용'**을 눌러주시면 주변 식당을 즉시 불러옵니다.")
+
+    # 직접 새 맛집 수동 입력 폼
+    with st.expander("➕ 새 검증 맛집 수동으로 직접 입력하기", expanded=False):
         with st.form("manual_add_form", clear_on_submit=True):
             c1, c2, c3 = st.columns(3)
             with c1:
@@ -767,7 +986,9 @@ with tab1:
                     else:
                         st.error(msg)
 
-    # 상단 즉시 필터링 컨트롤
+    st.write("---")
+
+    # 상단 즉시 필터링 컨트롤 (기존 검증 맛집 DB 조회)
     f_col1, f_col2, f_col3, f_col4 = st.columns([1, 1, 1, 1.3])
 
     with f_col1:
@@ -840,7 +1061,6 @@ with tab1:
 # [탭 2] 전국 실시간 3단계 탐색기 (원클릭 내 맛집 DB 등록 지원)
 # ------------------------------------------
 with tab2:
-    # 원클릭 등록 패널이 열려 있는 경우 최상단에 표시
     if st.session_state.pending_register:
         reg = st.session_state.pending_register
         st.markdown(
@@ -922,7 +1142,6 @@ with tab2:
                             unsafe_allow_html=True
                         )
 
-                        # 2열 반응형 컬럼 배치 (카드 + 원클릭 등록 버튼 결합)
                         cols = st.columns(2)
                         for i, p in enumerate(places):
                             address = p.get("road_address_name") or p.get("address_name") or "주소 정보 없음"
@@ -931,7 +1150,6 @@ with tab2:
                             category_name = p.get("category_name", "").split(">")[-1].strip() or "음식점"
                             place_url = p.get("place_url", "")
 
-                            # 지번/도로명 주소에서 동 이름 자동 추출 시도
                             extracted_dong = p_dong if p_dong != "전체" else ""
                             if not extracted_dong:
                                 jibun_parts = p.get("address_name", "").split()
