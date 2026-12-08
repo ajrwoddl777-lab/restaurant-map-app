@@ -362,7 +362,7 @@ st.markdown("""
         word-break: keep-all;
     }
 
-    /* 하단 3종 실사용 버튼 컨테이너 */
+    /* 하단 실사용 버튼 컨테이너 */
     .action-area {
         margin-top: 16px;
         display: flex;
@@ -429,6 +429,50 @@ st.markdown("""
         white-space: nowrap;
     }
     .btn-kakao:hover, .btn-naver:hover, .btn-blog:hover {
+        filter: brightness(0.95);
+    }
+
+    /* GPS 활성화 시 노출되는 도보/대중교통/자가용 길찾기 버튼 */
+    .btn-walk {
+        flex: 1;
+        text-align: center;
+        background-color: #ECFDF5 !important;
+        color: #065F46 !important;
+        text-decoration: none !important;
+        padding: 8px 4px;
+        border-radius: 8px;
+        font-weight: 800;
+        font-size: 0.84rem;
+        border: 1px solid #6EE7B7 !important;
+        white-space: nowrap;
+    }
+    .btn-transit {
+        flex: 1;
+        text-align: center;
+        background-color: #EFF6FF !important;
+        color: #1E3A8A !important;
+        text-decoration: none !important;
+        padding: 8px 4px;
+        border-radius: 8px;
+        font-weight: 800;
+        font-size: 0.84rem;
+        border: 1px solid #93C5FD !important;
+        white-space: nowrap;
+    }
+    .btn-car {
+        flex: 1;
+        text-align: center;
+        background-color: #F1F5F9 !important;
+        color: #0F172A !important;
+        text-decoration: none !important;
+        padding: 8px 4px;
+        border-radius: 8px;
+        font-weight: 800;
+        font-size: 0.84rem;
+        border: 1px solid #CBD5E1 !important;
+        white-space: nowrap;
+    }
+    .btn-walk:hover, .btn-transit:hover, .btn-car:hover {
         filter: brightness(0.95);
     }
 
@@ -847,9 +891,21 @@ def search_kakao_nearby_gps(lat: float, lng: float, radius: int, cat_filter: str
     return combined
 
 # ==========================================
-# 8. 공통 식당 카드 HTML 생성 함수
+# 8. 공통 식당 카드 HTML 생성 함수 (GPS 활성 시 도보/대중교통/자가용 길찾기 연동)
 # ==========================================
-def build_card_html(idx, name, badge_text, address, phone, region_for_search, kakao_url="", verify_reason="", distance_m=""):
+def build_card_html(
+    idx,
+    name,
+    badge_text,
+    address,
+    phone,
+    region_for_search,
+    kakao_url="",
+    verify_reason="",
+    distance_m="",
+    user_coords=None,
+    dest_coords=None
+):
     safe_name = str(name).strip()
     safe_badge = str(badge_text).strip() or "음식점"
     safe_addr = str(address).strip() or "주소 정보 없음"
@@ -876,6 +932,30 @@ def build_card_html(idx, name, badge_text, address, phone, region_for_search, ka
     else:
         dist_html = ""
 
+    # GPS가 켜져 있고 출발·도착 좌표가 모두 있을 때만 도보/대중교통/자가용 버튼 노출
+    route_row_html = ""
+    if user_coords and dest_coords and dest_coords[0] is not None and dest_coords[1] is not None:
+        try:
+            u_lat, u_lng = float(user_coords[0]), float(user_coords[1])
+            d_lat, d_lng = float(dest_coords[0]), float(dest_coords[1])
+            clean_dest_name = safe_name.replace("/", " ").replace(",", " ")
+            enc_from = urllib.parse.quote("내 위치")
+            enc_to = urllib.parse.quote(clean_dest_name)
+
+            walk_url = f"https://map.kakao.com/link/by/walk/{enc_from},{u_lat},{u_lng}/{enc_to},{d_lat},{d_lng}"
+            traffic_url = f"https://map.kakao.com/link/by/traffic/{enc_from},{u_lat},{u_lng}/{enc_to},{d_lat},{d_lng}"
+            car_url = f"https://map.kakao.com/link/by/car/{enc_from},{u_lat},{u_lng}/{enc_to},{d_lat},{d_lng}"
+
+            route_row_html = (
+                f'<div class="btn-row">'
+                f'  <a href="{walk_url}" target="_blank" class="btn-walk">🚶 도보</a>'
+                f'  <a href="{traffic_url}" target="_blank" class="btn-transit">🚇 대중교통</a>'
+                f'  <a href="{car_url}" target="_blank" class="btn-car">🚗 자가용</a>'
+                f'</div>'
+            )
+        except Exception:
+            route_row_html = ""
+
     verify_html = f'<div class="verify-box">🏅 <b>검증 포인트:</b> {verify_reason}</div>' if str(verify_reason).strip() else ""
 
     return (
@@ -888,6 +968,7 @@ def build_card_html(idx, name, badge_text, address, phone, region_for_search, ka
         f'  </div>'
         f'  <div class="action-area">'
         f'    {phone_btn_html}'
+        f'    {route_row_html}'
         f'    <div class="btn-row">'
         f'      <a href="{final_kakao_url}" target="_blank" class="btn-kakao">🗺️ 카카오맵</a>'
         f'      <a href="{naver_map_url}" target="_blank" class="btn-naver">🗺️ 네이버지도</a>'
@@ -1015,7 +1096,7 @@ tab1, tab2 = st.tabs([
 ])
 
 # ------------------------------------------
-# [탭 1] 나만의 정밀 검증 맛집 (GPS 현장 원터치 등록 + 직접 등록 + 거리(km) 조회)
+# [탭 1] 나만의 정밀 검증 맛집 (GPS 현장 원터치 등록 + 직접 등록 + 거리(km)·길찾기)
 # ------------------------------------------
 with tab1:
     if not GITHUB_TOKEN:
@@ -1046,8 +1127,8 @@ with tab1:
         if st.session_state.gps_active:
             loc_data = get_geolocation(component_key="user_gps_locator")
             if loc_data and isinstance(loc_data, dict) and "coords" in loc_data:
-                lat = loc_data["coords"]["latitude"]
-                lng = loc_data["coords"]["longitude"]
+                lat = float(loc_data["coords"]["latitude"])
+                lng = float(loc_data["coords"]["longitude"])
 
                 if st.session_state.gps_pending_register:
                     greg = st.session_state.gps_pending_register
@@ -1119,6 +1200,13 @@ with tab1:
                             cat_short = p.get("category_name", "").split(">")[-1].strip() or "음식점"
                             p_url = p.get("place_url", "")
 
+                            dest_coords = None
+                            try:
+                                if p.get("y") and p.get("x"):
+                                    dest_coords = (float(p.get("y")), float(p.get("x")))
+                            except (TypeError, ValueError):
+                                dest_coords = None
+
                             parsed_sido, parsed_sigungu, parsed_dong = parse_kakao_address_parts(road_addr, jibun_addr)
                             region_search = f"{parsed_sigungu}".strip()
 
@@ -1133,7 +1221,9 @@ with tab1:
                                         region_for_search=region_search,
                                         kakao_url=p_url,
                                         verify_reason="",
-                                        distance_m=dist_m
+                                        distance_m=dist_m,
+                                        user_coords=(lat, lng),
+                                        dest_coords=dest_coords
                                     ),
                                     unsafe_allow_html=True
                                 )
@@ -1202,7 +1292,7 @@ with tab1:
 
     st.write("---")
 
-    # 내 위치 기준 거리(km) 표시 토글 컨트롤
+    # 내 위치 기준 거리(km) 및 도보/대중교통/자가용 길찾기 켜기·끄기 컨트롤
     gps_bar_col1, gps_bar_col2 = st.columns([1.4, 2.6])
     with gps_bar_col1:
         if not st.session_state.db_gps_active:
@@ -1227,12 +1317,12 @@ with tab1:
                 st.markdown(
                     "<div style='padding:8px 12px; background-color:#ECFDF5; border:1px solid #6EE7B7; "
                     "border-radius:8px; color:#065F46; font-size:0.9rem; font-weight:700;'>"
-                    "✅ 현재 GPS 위치 기준으로 각 맛집까지의 직선 거리(km)를 표시합니다."
+                    "✅ 현재 GPS 위치 기준 직선 거리(km)와 <b>도보·대중교통·자가용</b> 길찾기 버튼을 표시합니다."
                     "</div>",
                     unsafe_allow_html=True
                 )
             else:
-                st.info("📡 브라우저 상단의 '위치 권한 허용'을 눌러주시면 거리가 계산됩니다.")
+                st.info("📡 브라우저 상단의 '위치 권한 허용'을 눌러주시면 거리와 길찾기 버튼이 표시됩니다.")
 
     # 상단 즉시 필터링 컨트롤 (기존 검증 맛집 DB 조회)
     f_col1, f_col2, f_col3, f_col4 = st.columns([1, 1, 1, 1.3])
@@ -1285,9 +1375,11 @@ with tab1:
         for idx, (_, row) in enumerate(filtered_db.iterrows(), start=1):
             region_str = f"{row['시도']} {row['시군구']}".strip()
             dist_km_str = ""
+            dest_coords = None
             if user_coords:
                 t_lat, t_lng = geocode_address_kakao(row["도로명주소"], row["식당명"], KAKAO_API_KEY)
                 if t_lat is not None and t_lng is not None:
+                    dest_coords = (t_lat, t_lng)
                     dist_km_str = calculate_distance_km(user_coords[0], user_coords[1], t_lat, t_lng)
 
             cards_html += build_card_html(
@@ -1299,7 +1391,9 @@ with tab1:
                 region_for_search=region_str,
                 kakao_url=row["카카오맵링크"],
                 verify_reason=row["검증근거"],
-                distance_m=dist_km_str
+                distance_m=dist_km_str,
+                user_coords=user_coords,
+                dest_coords=dest_coords
             )
         cards_html += "</div>"
         st.markdown(cards_html, unsafe_allow_html=True)
@@ -1313,10 +1407,10 @@ with tab1:
         )
 
 # ------------------------------------------
-# [탭 2] 전국 실시간 3단계 탐색기 (원클릭 내 맛집 DB 등록 + GPS 거리순 정렬 지원)
+# [탭 2] 전국 실시간 3단계 탐색기 (원클릭 내 맛집 DB 등록 + GPS 거리순 정렬·길찾기)
 # ------------------------------------------
 with tab2:
-    # 탭 1과 연동되는 내 위치 기준 거리(km) 표시 및 가까운 순 정렬 토글
+    # 탭 1과 연동되는 내 위치 기준 거리(km) 표시 및 가까운 순 정렬·길찾기 토글
     t2_gps_col1, t2_gps_col2 = st.columns([1.4, 2.6])
     with t2_gps_col1:
         if not st.session_state.db_gps_active:
@@ -1341,12 +1435,12 @@ with tab2:
                 st.markdown(
                     "<div style='padding:8px 12px; background-color:#ECFDF5; border:1px solid #6EE7B7; "
                     "border-radius:8px; color:#065F46; font-size:0.9rem; font-weight:700;'>"
-                    "✅ 현재 GPS 위치 기준 <b>가까운 거리순(km)</b>으로 자동 정렬하여 표시합니다."
+                    "✅ 현재 GPS 위치 기준 <b>가까운 거리순(km)</b> 정렬과 <b>도보·대중교통·자가용</b> 길찾기 버튼을 표시합니다."
                     "</div>",
                     unsafe_allow_html=True
                 )
             else:
-                st.info("📡 브라우저 상단의 '위치 권한 허용'을 눌러주시면 거리순으로 정렬됩니다.")
+                st.info("📡 브라우저 상단의 '위치 권한 허용'을 눌러주시면 거리순 정렬과 길찾기 버튼이 표시됩니다.")
 
     if st.session_state.pending_register:
         reg = st.session_state.pending_register
@@ -1427,10 +1521,12 @@ with tab2:
                             item = dict(p)
                             dist_val = 999999.0
                             dist_label = ""
+                            dest_coords = None
                             if user_coords:
                                 try:
                                     p_lat = float(item.get("y"))
                                     p_lng = float(item.get("x"))
+                                    dest_coords = (p_lat, p_lng)
                                     dist_val = calculate_distance_value(user_coords[0], user_coords[1], p_lat, p_lng)
                                     if dist_val < 999999.0:
                                         dist_label = f"{dist_val:.1f}km"
@@ -1438,6 +1534,7 @@ with tab2:
                                     pass
                             item["_dist_val"] = dist_val
                             item["_dist_label"] = dist_label
+                            item["_dest_coords"] = dest_coords
                             enriched_places.append(item)
 
                         # GPS가 활성화되어 좌표가 확보된 경우 가까운 거리순 자동 재정렬
@@ -1485,7 +1582,9 @@ with tab2:
                                         region_for_search=p_sigungu,
                                         kakao_url=place_url,
                                         verify_reason="",
-                                        distance_m=p.get("_dist_label", "")
+                                        distance_m=p.get("_dist_label", ""),
+                                        user_coords=user_coords,
+                                        dest_coords=p.get("_dest_coords")
                                     )
                                     st.markdown(card_html, unsafe_allow_html=True)
 
