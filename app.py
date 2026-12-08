@@ -531,18 +531,24 @@ def parse_kakao_address_parts(road_addr: str, jibun_addr: str):
 
     return sido, sigungu, dong
 
-def calculate_distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> str:
-    """두 위·경도 좌표 간의 직선 거리를 km 단위(소수점 1자리) 문자열로 반환합니다."""
+def calculate_distance_value(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    """거리순 정렬을 위해 두 좌표 간의 직선 거리(km)를 실수(float)로 반환합니다."""
     try:
         r = 6371.0
         phi1, phi2 = math.radians(lat1), math.radians(lat2)
         dphi = math.radians(lat2 - lat1)
         dlambda = math.radians(lng2 - lng1)
         a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
-        dist_km = 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-        return f"{dist_km:.1f}km"
+        return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
     except Exception:
-        return ""
+        return 999999.0
+
+def calculate_distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> str:
+    """두 위·경도 좌표 간의 직선 거리를 km 단위(소수점 1자리) 문자열로 반환합니다."""
+    dist_km = calculate_distance_value(lat1, lng1, lat2, lng2)
+    if dist_km < 999999.0:
+        return f"{dist_km:.1f}km"
+    return ""
 
 @st.cache_data(ttl=None, show_spinner=False)
 def geocode_address_kakao(address: str, place_name: str, api_key: str):
@@ -1307,9 +1313,41 @@ with tab1:
         )
 
 # ------------------------------------------
-# [탭 2] 전국 실시간 3단계 탐색기 (원클릭 내 맛집 DB 등록 지원)
+# [탭 2] 전국 실시간 3단계 탐색기 (원클릭 내 맛집 DB 등록 + GPS 거리순 정렬 지원)
 # ------------------------------------------
 with tab2:
+    # 탭 1과 연동되는 내 위치 기준 거리(km) 표시 및 가까운 순 정렬 토글
+    t2_gps_col1, t2_gps_col2 = st.columns([1.4, 2.6])
+    with t2_gps_col1:
+        if not st.session_state.db_gps_active:
+            if st.button("📍 내 위치에서 거리(km) 보기", use_container_width=True, type="secondary", key="btn_tab2_gps_on"):
+                st.session_state.db_gps_active = True
+                st.rerun()
+        else:
+            if st.button("✖️ 거리(km) 표시 끄기", use_container_width=True, type="secondary", key="btn_tab2_gps_off"):
+                st.session_state.db_gps_active = False
+                st.session_state.user_coords = None
+                st.rerun()
+
+    with t2_gps_col2:
+        if st.session_state.db_gps_active:
+            t2_loc = get_geolocation(component_key="tab2_distance_locator")
+            if t2_loc and isinstance(t2_loc, dict) and "coords" in t2_loc:
+                st.session_state.user_coords = (
+                    float(t2_loc["coords"]["latitude"]),
+                    float(t2_loc["coords"]["longitude"])
+                )
+            if st.session_state.user_coords:
+                st.markdown(
+                    "<div style='padding:8px 12px; background-color:#ECFDF5; border:1px solid #6EE7B7; "
+                    "border-radius:8px; color:#065F46; font-size:0.9rem; font-weight:700;'>"
+                    "✅ 현재 GPS 위치 기준 <b>가까운 거리순(km)</b>으로 자동 정렬하여 표시합니다."
+                    "</div>",
+                    unsafe_allow_html=True
+                )
+            else:
+                st.info("📡 브라우저 상단의 '위치 권한 허용'을 눌러주시면 거리순으로 정렬됩니다.")
+
     if st.session_state.pending_register:
         reg = st.session_state.pending_register
         st.markdown(
@@ -1382,22 +1420,47 @@ with tab2:
                 ok, places = search_kakao_places(query, cat_code, KAKAO_API_KEY)
                 if ok:
                     if places:
+                        user_coords = st.session_state.user_coords if st.session_state.db_gps_active else None
+                        enriched_places = []
+
+                        for p in places:
+                            item = dict(p)
+                            dist_val = 999999.0
+                            dist_label = ""
+                            if user_coords:
+                                try:
+                                    p_lat = float(item.get("y"))
+                                    p_lng = float(item.get("x"))
+                                    dist_val = calculate_distance_value(user_coords[0], user_coords[1], p_lat, p_lng)
+                                    if dist_val < 999999.0:
+                                        dist_label = f"{dist_val:.1f}km"
+                                except (TypeError, ValueError):
+                                    pass
+                            item["_dist_val"] = dist_val
+                            item["_dist_label"] = dist_label
+                            enriched_places.append(item)
+
+                        # GPS가 활성화되어 좌표가 확보된 경우 가까운 거리순 자동 재정렬
+                        if user_coords:
+                            enriched_places.sort(key=lambda x: x["_dist_val"])
+
+                        sort_notice = " (현재 위치 가까운 순 정렬)" if user_coords else ""
                         st.markdown(
                             f"<div style='background-color:#EFF6FF; border:1px solid #BFDBFE; color:#1E3A8A; "
                             f"padding:11px 16px; border-radius:10px; font-weight:800; margin-bottom:14px;'>"
-                            f"✅ <b>{location_title}</b> 내 조건을 만족하는 <b>{len(places)}개</b>의 실제 장소를 찾았습니다. "
+                            f"✅ <b>{location_title}</b> 내 조건을 만족하는 <b>{len(enriched_places)}개</b>의 실제 장소를 찾았습니다{sort_notice}. "
                             f"마음에 드는 곳은 카드 아래 <b>[⭐ 내 맛집 DB에 추가]</b> 버튼을 눌러 바로 저장하세요."
                             f"</div>",
                             unsafe_allow_html=True
                         )
 
-                        for row_start in range(0, len(places), 2):
+                        for row_start in range(0, len(enriched_places), 2):
                             cols = st.columns(2)
                             for col_offset in range(2):
                                 i = row_start + col_offset
-                                if i >= len(places):
+                                if i >= len(enriched_places):
                                     break
-                                p = places[i]
+                                p = enriched_places[i]
                                 address = p.get("road_address_name") or p.get("address_name") or "주소 정보 없음"
                                 phone = p.get("phone") or ""
                                 place_name = p.get("place_name", "상호명 없음")
@@ -1421,7 +1484,8 @@ with tab2:
                                         phone=phone if phone else "전화번호 미등록",
                                         region_for_search=p_sigungu,
                                         kakao_url=place_url,
-                                        verify_reason=""
+                                        verify_reason="",
+                                        distance_m=p.get("_dist_label", "")
                                     )
                                     st.markdown(card_html, unsafe_allow_html=True)
 
