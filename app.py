@@ -3,6 +3,7 @@ import streamlit.components.v1 as components
 from streamlit_js_eval import get_geolocation
 import requests
 import json
+import math
 import os
 import csv
 import io
@@ -473,9 +474,13 @@ if "gps_active" not in st.session_state:
     st.session_state.gps_active = False
 if "gps_pending_register" not in st.session_state:
     st.session_state.gps_pending_register = None
+if "user_coords" not in st.session_state:
+    st.session_state.user_coords = None
+if "db_gps_active" not in st.session_state:
+    st.session_state.db_gps_active = False
 
 # ==========================================
-# 4. 주소 행정구역 정규화 유틸리티 (GPS 결과 매칭용)
+# 4. 주소 행정구역 정규화 & 직선 거리(km) 계산 유틸리티
 # ==========================================
 SIDO_NORMALIZE_MAP = {
     "서울": "서울특별시",
@@ -525,6 +530,58 @@ def parse_kakao_address_parts(road_addr: str, jibun_addr: str):
                 dong = parts[2]
 
     return sido, sigungu, dong
+
+def calculate_distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> str:
+    """두 위·경도 좌표 간의 직선 거리를 km 단위(소수점 1자리) 문자열로 반환합니다."""
+    try:
+        r = 6371.0
+        phi1, phi2 = math.radians(lat1), math.radians(lat2)
+        dphi = math.radians(lat2 - lat1)
+        dlambda = math.radians(lng2 - lng1)
+        a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+        dist_km = 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+        return f"{dist_km:.1f}km"
+    except Exception:
+        return ""
+
+@st.cache_data(ttl=None, show_spinner=False)
+def geocode_address_kakao(address: str, place_name: str, api_key: str):
+    """도로명주소를 위·경도(lat, lng)로 변환하며, 실패 시 상호명 키워드로 보조 검색합니다."""
+    clean_addr = str(address).strip()
+    headers = {"Authorization": f"KakaoAK {api_key}"}
+
+    if clean_addr and clean_addr != "주소 정보 없음":
+        try:
+            res = requests.get(
+                "https://dapi.kakao.com/v2/local/search/address.json",
+                headers=headers,
+                params={"query": clean_addr, "size": 1},
+                timeout=6
+            )
+            if res.status_code == 200:
+                docs = res.json().get("documents", [])
+                if docs:
+                    return float(docs[0]["y"]), float(docs[0]["x"])
+        except Exception:
+            pass
+
+    fallback_query = f"{' '.join(clean_addr.split()[:2])} {str(place_name).strip()}".strip()
+    if fallback_query:
+        try:
+            res = requests.get(
+                "https://dapi.kakao.com/v2/local/search/keyword.json",
+                headers=headers,
+                params={"query": fallback_query, "size": 1},
+                timeout=6
+            )
+            if res.status_code == 200:
+                docs = res.json().get("documents", [])
+                if docs:
+                    return float(docs[0]["y"]), float(docs[0]["x"])
+        except Exception:
+            pass
+
+    return None, None
 
 # ==========================================
 # 5. 외부 통신 0% 보장형 전국 3단계 행정구역 로더
@@ -806,7 +863,13 @@ def build_card_html(idx, name, badge_text, address, phone, region_for_search, ka
     else:
         phone_btn_html = ""
 
-    dist_html = f'<span class="card-dist-badge">📏 내 위치에서 {distance_m}m</span>' if str(distance_m).strip() else ""
+    raw_dist = str(distance_m).strip()
+    if raw_dist:
+        dist_label = raw_dist if raw_dist.endswith(("km", "m")) else f"{raw_dist}m"
+        dist_html = f'<span class="card-dist-badge">📏 내 위치에서 {dist_label}</span>'
+    else:
+        dist_html = ""
+
     verify_html = f'<div class="verify-box">🏅 <b>검증 포인트:</b> {verify_reason}</div>' if str(verify_reason).strip() else ""
 
     return (
@@ -946,7 +1009,7 @@ tab1, tab2 = st.tabs([
 ])
 
 # ------------------------------------------
-# [탭 1] 나만의 정밀 검증 맛집 (GPS 현장 원터치 등록 + 직접 등록 + DB 조회)
+# [탭 1] 나만의 정밀 검증 맛집 (GPS 현장 원터치 등록 + 직접 등록 + 거리(km) 조회)
 # ------------------------------------------
 with tab1:
     if not GITHUB_TOKEN:
@@ -1133,6 +1196,38 @@ with tab1:
 
     st.write("---")
 
+    # 내 위치 기준 거리(km) 표시 토글 컨트롤
+    gps_bar_col1, gps_bar_col2 = st.columns([1.4, 2.6])
+    with gps_bar_col1:
+        if not st.session_state.db_gps_active:
+            if st.button("📍 내 위치에서 거리(km) 보기", use_container_width=True, type="secondary", key="btn_db_gps_on"):
+                st.session_state.db_gps_active = True
+                st.rerun()
+        else:
+            if st.button("✖️ 거리(km) 표시 끄기", use_container_width=True, type="secondary", key="btn_db_gps_off"):
+                st.session_state.db_gps_active = False
+                st.session_state.user_coords = None
+                st.rerun()
+
+    with gps_bar_col2:
+        if st.session_state.db_gps_active:
+            db_loc = get_geolocation(component_key="db_distance_locator")
+            if db_loc and isinstance(db_loc, dict) and "coords" in db_loc:
+                st.session_state.user_coords = (
+                    float(db_loc["coords"]["latitude"]),
+                    float(db_loc["coords"]["longitude"])
+                )
+            if st.session_state.user_coords:
+                st.markdown(
+                    "<div style='padding:8px 12px; background-color:#ECFDF5; border:1px solid #6EE7B7; "
+                    "border-radius:8px; color:#065F46; font-size:0.9rem; font-weight:700;'>"
+                    "✅ 현재 GPS 위치 기준으로 각 맛집까지의 직선 거리(km)를 표시합니다."
+                    "</div>",
+                    unsafe_allow_html=True
+                )
+            else:
+                st.info("📡 브라우저 상단의 '위치 권한 허용'을 눌러주시면 거리가 계산됩니다.")
+
     # 상단 즉시 필터링 컨트롤 (기존 검증 맛집 DB 조회)
     f_col1, f_col2, f_col3, f_col4 = st.columns([1, 1, 1, 1.3])
 
@@ -1179,8 +1274,16 @@ with tab1:
 
     if len(filtered_db) > 0:
         cards_html = '<div class="grid-container">'
+        user_coords = st.session_state.user_coords if st.session_state.db_gps_active else None
+
         for idx, (_, row) in enumerate(filtered_db.iterrows(), start=1):
             region_str = f"{row['시도']} {row['시군구']}".strip()
+            dist_km_str = ""
+            if user_coords:
+                t_lat, t_lng = geocode_address_kakao(row["도로명주소"], row["식당명"], KAKAO_API_KEY)
+                if t_lat is not None and t_lng is not None:
+                    dist_km_str = calculate_distance_km(user_coords[0], user_coords[1], t_lat, t_lng)
+
             cards_html += build_card_html(
                 idx=idx,
                 name=row["식당명"],
@@ -1189,7 +1292,8 @@ with tab1:
                 phone=row["전화번호"],
                 region_for_search=region_str,
                 kakao_url=row["카카오맵링크"],
-                verify_reason=row["검증근거"]
+                verify_reason=row["검증근거"],
+                distance_m=dist_km_str
             )
         cards_html += "</div>"
         st.markdown(cards_html, unsafe_allow_html=True)
