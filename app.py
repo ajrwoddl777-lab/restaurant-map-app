@@ -1108,13 +1108,27 @@ with tab1:
             unsafe_allow_html=True
         )
 
-    # GPS 현재 위치 기반 현장 원터치 맛집 등록
+    # GPS 현재 위치 기반 현장 원터치 맛집 등록 (탐색 반경 5단계: 50m ~ 1km)
     with st.expander("📡 현재 위치(GPS) 주변 식당 찾아서 바로 맛집 등록하기", expanded=st.session_state.gps_active):
         g_col1, g_col2, g_col3 = st.columns([1, 1, 1.2])
         with g_col1:
-            gps_radius_label = st.selectbox("탐색 반경", ["100m 이내 (바로 옆)", "50m 이내 (초근접)", "300m 이내 (도보 5분)"], key="gps_rad")
-            radius_map = {"50m 이내 (초근접)": 50, "100m 이내 (바로 옆)": 100, "300m 이내 (도보 5분)": 300}
-            selected_radius = radius_map[gps_radius_label]
+            radius_options = [
+                "100m 이내 (바로 옆)",
+                "50m 이내 (초근접)",
+                "300m 이내 (도보 5분)",
+                "500m 이내 (도보 8분)",
+                "1km 이내 (도보 15분)"
+            ]
+            gps_radius_label = st.selectbox("탐색 반경", radius_options, key="gps_rad")
+            radius_map = {
+                "50m 이내 (초근접)": 50,
+                "100m 이내 (바로 옆)": 100,
+                "300m 이내 (도보 5분)": 300,
+                "500m 이내 (도보 8분)": 500,
+                "1km 이내 (도보 15분)": 1000
+            }
+            selected_radius = radius_map.get(gps_radius_label, 100)
+            radius_disp_text = "1km(1,000m)" if selected_radius == 1000 else f"{selected_radius}m"
         with g_col2:
             gps_cat_filter = st.selectbox("업종 선택", ["음식점 + 카페 전체", "음식점만", "카페만"], key="gps_cat")
         with g_col3:
@@ -1180,7 +1194,7 @@ with tab1:
                     st.markdown(
                         f"<div style='background-color:#EFF6FF; border:1px solid #BFDBFE; color:#1E3A8A; "
                         f"padding:10px 14px; border-radius:8px; font-weight:800; margin:10px 0;'>"
-                        f"📡 현재 위치 반경 <b>{selected_radius}m</b> 내 식당 <b>{len(nearby_places)}곳</b>을 거리순으로 찾았습니다."
+                        f"📡 현재 위치 반경 <b>{radius_disp_text}</b> 내 식당 <b>{len(nearby_places)}곳</b>을 거리순으로 찾았습니다."
                         f"</div>",
                         unsafe_allow_html=True
                     )
@@ -1242,7 +1256,7 @@ with tab1:
                                     st.rerun()
                                 st.write("")
                 else:
-                    st.warning(f"현재 위치 반경 {selected_radius}m 내에 조건에 맞는 식당이 없습니다. 반경을 '300m 이내'로 넓혀서 다시 시도해 보세요.")
+                    st.warning(f"현재 위치 반경 {radius_disp_text} 내에 조건에 맞는 식당이 없습니다. 반경을 '1km 이내'로 넓혀서 다시 시도해 보세요.")
             else:
                 st.info("📡 스마트폰/태블릿 브라우저 상단에 뜨는 **'위치 권한 허용'**을 눌러주시면 주변 식당을 즉시 불러옵니다.")
 
